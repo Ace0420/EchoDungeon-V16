@@ -8,7 +8,7 @@
 const DIRS=['north','east','south','west'];
 const PAN={north:0,east:1,south:0,west:-1};
 const PITCH={north:880,east:660,south:440,west:660};
-let ac,started=false,busy=false,won=false,last=null,exit,water,hellos=0,calls=0;
+let bumps=0,t0=0,ac,started=false,busy=false,won=false,last=null,exit,water,hellos=0,calls=0;
 const canSpeak=('speechSynthesis' in window)&&('SpeechSynthesisUtterance' in window);
 const hush=()=>{if(canSpeak)speechSynthesis.cancel();};
 const log=t=>document.getElementById('log').textContent=t;
@@ -23,8 +23,8 @@ function tone(f,when,vol,pan,len,cut){
  o.connect(l);l.connect(g);g.connect(p);p.connect(ac.destination);o.start(t);o.stop(t+len+0.05);
 }
 function newRoom(){
- const s=[...DIRS].sort(()=>Math.random()-0.5);exit=s[0];water=s[1];won=false;last=null;hellos=0;calls=0;
- say("The Bell Keeper's Cistern. Cold water at your ankles. A round room, and one way out. Swipe to call north, east, south, or west. Up is north. Double tap to walk the way you last called. Or tap once and speak: call east, go east, or help.");
+ const s=[...DIRS].sort(()=>Math.random()-0.5);exit=s[0];water=s[1];won=false;last=null;hellos=0;calls=0;bumps=0;
+ say("The Bell Keeper's Cistern. Cold water at your ankles. A round room, and one way out. Three walls answer you honestly. One of them lies. Swipe to call north, east, south, or west. Up is north. Double tap to walk the way you last called. Or tap once and speak: call east, go east, or help. Press and hold to hum to the room.");
 }
 function call(d){
  hush();last=d;calls++;busy=true;log('You call '+d);
@@ -40,7 +40,7 @@ function go(d){
   won=true;tone(523,0,0.3,PAN[d],0.4);tone(659,0.25,0.3,PAN[d],0.4);
   setTimeout(()=>say("You walk into the wall that answered you. There is no wall. Behind you, something small copies your footsteps, a beat late. It doesn't want you to go. "+(hellos?"Then, very softly, it says hello first. You never taught it to go first. ":"")+"You are out, after "+calls+" calls. Tap to play again."),900);
  }else if(d===water){tone(150,0,0.5,PAN[d],0.6,400);setTimeout(()=>say('Deep water. The floor drops away, and you step back.'),700);}
- else{tone(90,0,0.6,PAN[d],0.2,300);setTimeout(()=>say('Your hand meets solid stone.'),500);}
+ else{bumps++;tone(90,0,0.6,PAN[d],0.2,300);setTimeout(()=>say(bumps===1?'Your hand meets solid stone. But did every wall answer you the same way?':'Your hand meets solid stone.'),500);}
 }
 function hello(){
  hush();hellos++;
@@ -49,7 +49,7 @@ function hello(){
 function command(c){
  const d=DIRS.find(x=>c.includes(x));
  if(c.includes('hello'))hello();
- else if(c.includes('help'))say('Swipe or say call, plus a direction, to listen. Double tap, or say go plus a direction, to walk. Say restart for a new room. You can also try talking to the room.');
+ else if(c.includes('help'))say('Swipe or say call, plus a direction, to listen. Double tap, or say go plus a direction, to walk. Say restart for a new room. Press and hold, or say hello, to reach out to the room.');
  else if(c.includes('restart'))newRoom();
  else if(d&&/\b(go|walk)\b/.test(c))go(d);
  else if(d)call(d);
@@ -66,13 +66,14 @@ function listen(){
  try{r.start();}catch(e){busy=false;}
 }
 let x0,y0,tapTimer=null;
-addEventListener('pointerdown',e=>{x0=e.clientX;y0=e.clientY;});
+addEventListener('pointerdown',e=>{x0=e.clientX;y0=e.clientY;t0=Date.now();});
 addEventListener('pointerup',e=>{
  if(!started){started=true;ac=new (window.AudioContext||window.webkitAudioContext)();newRoom();return;}
  if(busy)return;
  if(won){newRoom();return;}
  const dx=e.clientX-x0,dy=e.clientY-y0;
  if(Math.max(Math.abs(dx),Math.abs(dy))>40){call(Math.abs(dx)>Math.abs(dy)?(dx>0?'east':'west'):(dy>0?'south':'north'));return;}
+ if(Date.now()-t0>700){tone(330,0,0.2,0,0.6,800);log('You hum softly');hello();return;}
  if(tapTimer){clearTimeout(tapTimer);tapTimer=null;if(last)go(last);else say('Call a direction first.');return;}
  tapTimer=setTimeout(()=>{tapTimer=null;listen();},350);
 });
