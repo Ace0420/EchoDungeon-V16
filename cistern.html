@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>The Bell-Keeper's Cistern</title>
+<style>html,body{margin:0;height:100%;background:#000;color:#ddd;font:20px sans-serif;touch-action:none;user-select:none}#log{padding:20px}</style>
+</head><body><div id="log" aria-live="off">Tap anywhere to begin. Headphones recommended.</div>
+<script>
+const DIRS=['north','east','south','west'];
+const PAN={north:0,east:1,south:0,west:-1};
+const PITCH={north:880,east:660,south:440,west:660};
+let ac,started=false,busy=false,won=false,last=null,exit,water,hellos=0,calls=0;
+const canSpeak=('speechSynthesis' in window)&&('SpeechSynthesisUtterance' in window);
+const hush=()=>{if(canSpeak)speechSynthesis.cancel();};
+const log=t=>document.getElementById('log').textContent=t;
+function say(t){
+ if(!canSpeak){log('NO VOICE IN THIS VIEWER. Open this file in Chrome. '+t);return;}
+ log(t);hush();const u=new SpeechSynthesisUtterance(t);u.rate=0.95;speechSynthesis.speak(u);
+}
+function tone(f,when,vol,pan,len,cut){
+ const o=ac.createOscillator(),g=ac.createGain(),l=ac.createBiquadFilter(),p=ac.createStereoPanner(),t=ac.currentTime+when;
+ o.type='triangle';o.frequency.value=f;l.type='lowpass';l.frequency.value=cut||6000;p.pan.value=pan;
+ g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+len);
+ o.connect(l);l.connect(g);g.connect(p);p.connect(ac.destination);o.start(t);o.stop(t+len+0.05);
+}
+function newRoom(){
+ const s=[...DIRS].sort(()=>Math.random()-0.5);exit=s[0];water=s[1];won=false;last=null;hellos=0;calls=0;
+ say("The Bell Keeper's Cistern. Cold water at your ankles. A round room, and one way out. Swipe to call north, east, south, or west. Up is north. Double tap to walk the way you last called. Or tap once and speak: call east, go east, or help.");
+}
+function call(d){
+ hush();last=d;calls++;busy=true;log('You call '+d);
+ const f=PITCH[d],p=PAN[d];
+ tone(f,0,0.5,0,0.15);
+ if(d===exit){tone(f,0.95,0.25,p,0.12);}            // the mimic: sharp, but late
+ else if(d===water){tone(f/2,0.35,0.3,p,0.7,500);}  // water: soft, dull
+ else{tone(f,0.35,0.3,p,0.12);}                     // stone: sharp, quick
+ setTimeout(()=>busy=false,1300);
+}
+function go(d){
+ if(d===exit){
+  won=true;tone(523,0,0.3,PAN[d],0.4);tone(659,0.25,0.3,PAN[d],0.4);
+  setTimeout(()=>say("You walk into the wall that answered you. There is no wall. Behind you, something small copies your footsteps, a beat late. It doesn't want you to go. "+(hellos?"Then, very softly, it says hello first. You never taught it to go first. ":"")+"You are out, after "+calls+" calls. Tap to play again."),900);
+ }else if(d===water){tone(150,0,0.5,PAN[d],0.6,400);setTimeout(()=>say('Deep water. The floor drops away, and you step back.'),700);}
+ else{tone(90,0,0.6,PAN[d],0.2,300);setTimeout(()=>say('Your hand meets solid stone.'),500);}
+}
+function hello(){
+ hush();hellos++;
+ setTimeout(()=>{if(!canSpeak){log('hello');return;}const u=new SpeechSynthesisUtterance(hellos>1?'hello. hello. stay?':'hello');u.pitch=1.7;u.rate=0.7;u.volume=0.6;speechSynthesis.speak(u);},1200);
+}
+function command(c){
+ const d=DIRS.find(x=>c.includes(x));
+ if(c.includes('hello'))hello();
+ else if(c.includes('help'))say('Swipe or say call, plus a direction, to listen. Double tap, or say go plus a direction, to walk. Say restart for a new room. You can also try talking to the room.');
+ else if(c.includes('restart'))newRoom();
+ else if(d&&/\b(go|walk)\b/.test(c))go(d);
+ else if(d)call(d);
+ else say('The room waits. Say help if you need it.');
+}
+function listen(){
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R){say('Voice is not available here. Swipe and double tap still work.');return;}
+ hush();
+ const r=new R();r.lang='en-US';busy=true;log('Listening');tone(1200,0,0.15,0,0.08);
+ r.onresult=e=>{const c=e.results[0][0].transcript.toLowerCase();busy=false;setTimeout(()=>command(c),250);};
+ r.onerror=e=>{busy=false;say(e.error==='not-allowed'?'The microphone is blocked. Swipe and double tap still work.':'I did not catch that.');};
+ r.onend=()=>busy=false;
+ try{r.start();}catch(e){busy=false;}
+}
+let x0,y0,tapTimer=null;
+addEventListener('pointerdown',e=>{x0=e.clientX;y0=e.clientY;});
+addEventListener('pointerup',e=>{
+ if(!started){started=true;ac=new (window.AudioContext||window.webkitAudioContext)();newRoom();return;}
+ if(busy)return;
+ if(won){newRoom();return;}
+ const dx=e.clientX-x0,dy=e.clientY-y0;
+ if(Math.max(Math.abs(dx),Math.abs(dy))>40){call(Math.abs(dx)>Math.abs(dy)?(dx>0?'east':'west'):(dy>0?'south':'north'));return;}
+ if(tapTimer){clearTimeout(tapTimer);tapTimer=null;if(last)go(last);else say('Call a direction first.');return;}
+ tapTimer=setTimeout(()=>{tapTimer=null;listen();},350);
+});
+</script></body></html>
