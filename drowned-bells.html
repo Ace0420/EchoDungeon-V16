@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>The Drowned Bells</title>
+<style>html,body{margin:0;height:100%;background:#000;color:#ddd;font:20px sans-serif;touch-action:none;user-select:none}#log{padding:20px}</style>
+</head><body><div id="log" aria-live="off">The Drowned Bells. Tap anywhere to begin. Headphones recommended.</div>
+<script>
+// ---------- basics ----------
+const DIRS=['north','east','south','west'];
+const PAN={north:0,east:1,south:0,west:-1};
+const PITCH={north:880,east:660,south:440,west:660};
+const canSpeak=('speechSynthesis' in window)&&('SpeechSynthesisUtterance' in window);
+const hush=()=>{if(canSpeak)speechSynthesis.cancel();};
+const log=t=>document.getElementById('log').textContent=t;
+let ac,started=false,busy=false,state='play',room=0,layout={},exit,last=null;
+let trust=0,roomTrust=0,calls=0,bumps=0,ambient=null,lastText='';
+function say(t){
+ lastText=t;
+ if(!canSpeak){log('NO VOICE IN THIS VIEWER. Open this page in Chrome. '+t);return;}
+ log(t);hush();const u=new SpeechSynthesisUtterance(t);u.rate=0.95;speechSynthesis.speak(u);
+}
+function creatureSays(t){
+ if(!canSpeak){log('A small voice: '+t);return;}
+ const u=new SpeechSynthesisUtterance(t);u.pitch=1.7;u.rate=0.7;u.volume=0.6;speechSynthesis.speak(u);
+}
+function tone(f,when,vol,pan,len,cut,type){
+ const o=ac.createOscillator(),g=ac.createGain(),l=ac.createBiquadFilter(),p=ac.createStereoPanner(),t=ac.currentTime+when;
+ o.type=type||'triangle';o.frequency.value=f;l.type='lowpass';l.frequency.value=cut||6000;p.pan.value=pan;
+ g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+len);
+ o.connect(l);l.connect(g);g.connect(p);p.connect(ac.destination);o.start(t);o.stop(t+len+0.05);
+}
+function bell(f,when,pan,vol){tone(f,when,vol,pan,2.5);tone(f*2.01,when,vol*0.4,pan,1.6);tone(f*3.02,when,vol*0.2,pan,0.9);}
+const shuffle=a=>[...a].sort(()=>Math.random()-0.5);
+
+// ---------- the five chambers ----------
+// wall types: stone (fast, sharp), water (soft, dull), mimic (late, the creature),
+// hazard (late, sour), open (no answer), fake (creature pretending to be a late echo)
+const ROOMS=[
+ {name:'The Cistern',
+  build(){const s=shuffle(DIRS);return {exit:s[0],w:{[s[0]]:'mimic',[s[1]]:'water',[s[2]]:'stone',[s[3]]:'stone'}};},
+  intro:()=>"Chamber one. The Cistern. Cold water at your ankles. A round room, and one way out. Three walls answer you honestly. One of them lies. Swipe to call north, east, south or west. Up is north. Double tap to walk the way you last called. Press and hold to chime to the room. Tap once to speak."},
+ {name:'Two Liars',
+  build(){const s=shuffle(DIRS);return {exit:s[0],w:{[s[0]]:'mimic',[s[1]]:'hazard',[s[2]]:'water',[s[3]]:'stone'}};},
+  intro:()=>"Chamber two. The water is deeper here. Two walls answer you late. One of them is your little shadow. The other is something old, and it does not like you. Listen to how they answer, not just when."},
+ {name:'The Dripping Hall',
+  build(){const s=shuffle(DIRS);return {exit:s[0],w:{[s[0]]:'open',[s[1]]:'water',[s[2]]:'stone',[s[3]]:'stone'}};},
+  intro:()=>"Chamber three. A long hall. Nothing lies to you here. But somewhere, water is dripping down toward the way out. Stop calling for a moment, and just listen.",
+  ambient(){return setInterval(()=>{tone(1500,0,0.18,PAN[exit],0.12,3000);tone(1100,0.07,0.1,PAN[exit],0.2,2000);},2200);}},
+ {name:'The Dark Choir',
+  build(){const s=shuffle(DIRS);const w={[s[0]]:'open',[s[1]]:'water',[s[2]]:'stone',[s[3]]:'stone'};
+   if(trust<3)w[s[2]]='fake';return {exit:s[0],w};},
+  intro:()=>trust>=3
+   ?"Chamber four. The Dark Choir. It is very dark. Somewhere a small chime is waiting, as if it wants to show you the way. It remembers how you treated it."
+   :"Chamber four. The Dark Choir. It is very dark, and something is playing games with you. It does not know you well enough to help. Remember, an open way does not answer at all."},
+ {name:'The Bell',
+  build(){const s=shuffle(DIRS);return {exit:s[0],w:{[s[0]]:'open',[s[1]]:'stone',[s[2]]:'water',[s[3]]:'stone'}};},
+  intro:()=>"Chamber five. The Bell. Somewhere above you, an old bell is still ringing. Follow it home.",
+  ambient(){return setInterval(()=>bell(392,0,PAN[exit],0.25),4500);}},
+];
+
+function enter(n){
+ if(ambient){clearInterval(ambient);ambient=null;}
+ room=n;roomTrust=0;state='play';last=null;const r=ROOMS[n];const b=r.build();exit=b.exit;layout=b.w;
+ say(r.intro());
+ if(r.ambient)setTimeout(()=>{if(room===n&&state==='play')ambient=r.ambient();},3000);
+}
+function newGame(){trust=0;calls=0;bumps=0;state='play';enter(0);}
+
+// ---------- calling ----------
+function call(d){
+ hush();last=d;calls++;busy=true;log('You call '+d);
+ const f=PITCH[d],p=PAN[d],kind=layout[d];
+ tone(f,0,0.5,0,0.15);
+ if(kind==='stone')tone(f,0.35,0.3,p,0.12);
+ else if(kind==='water')tone(f/2,0.35,0.3,p,0.7,500);
+ else if(kind==='mimic'){tone(f,0.95,0.25,p,0.12);tone(f*3,0.97,0.05,p,0.3);}
+ else if(kind==='fake'){tone(f,0.95,0.25,p,0.12);tone(f*3,0.97,0.05,p,0.3);}
+ else if(kind==='hazard'){tone(f*0.94,0.95,0.22,p,0.35,1800,'sawtooth');tone(f*0.47,0.97,0.15,p,0.5,600,'sawtooth');}
+ else if(kind==='open'&&room===3&&trust>=3)bell(1046,0.6,p,0.15);
+ setTimeout(()=>busy=false,1300);
+}
+
+// ---------- walking ----------
+function go(d){
+ const kind=layout[d];
+ if(d===exit){
+  tone(523,0,0.3,PAN[d],0.4);tone(659,0.25,0.3,PAN[d],0.4);
+  for(let i=0;i<4;i++)tone(120,0.6+i*0.4,0.25,PAN[d]*(1-i/4),0.15,400);
+  if(room<4){state='moving';setTimeout(()=>{say(
+   ['You walk into the wall that answered late. There is no wall. Something small follows you, splashing a beat behind.',
+    'You choose the shadow over the old thing. The passage slopes down. Small footsteps follow.',
+    'You follow the dripping, and the floor rises out of the water.',
+    'You step through the silence. The chime follows, pleased with itself.'][room]);
+   setTimeout(()=>enter(room+1),room===0?7000:6000);},2200);}
+  else ending();
+  return;
+ }
+ bumps++;
+ if(kind==='water'){tone(150,0,0.5,PAN[d],0.6,400);setTimeout(()=>say('Deep water. The floor drops away, and you step back.'),700);}
+ else if(kind==='hazard'){tone(70,0,0.6,PAN[d],0.8,300,'sawtooth');setTimeout(()=>say('Something cold and very old closes around your wrist, then lets go. That was not your shadow.'),900);}
+ else if(kind==='fake'){tone(90,0,0.6,PAN[d],0.2,300);setTimeout(()=>{say('Solid stone. Somewhere, something giggles. It was copying a lie.');},500);}
+ else{tone(90,0,0.6,PAN[d],0.2,300);setTimeout(()=>say(bumps===1&&room===0?'Your hand meets solid stone. But did every wall answer you the same way?':'Your hand meets solid stone.'),500);}
+}
+
+// ---------- the creature ----------
+const LINES=['hello','hello. hello.','hello. you came back.','stay close.','I know your voice.','you are kind.'];
+function reachOut(){
+ hush();
+ if(state!=='play')return;
+ if(roomTrust<2){roomTrust++;trust++;}
+ setTimeout(()=>creatureSays(LINES[Math.min(trust,LINES.length)-1]),1200);
+}
+
+// ---------- the ending ----------
+function ending(){
+ if(ambient){clearInterval(ambient);ambient=null;}
+ state='ending';
+ bell(392,0,0,0.3);bell(523,1.2,0,0.25);bell(659,2.4,0,0.25);
+ setTimeout(()=>{
+  if(trust===0){
+   say('You climb out into cold night air. The bell goes quiet. Behind you, the cistern says nothing at all. Whatever lived down there never learned your voice. You made it out in '+calls+' calls. Tap to go down again.');
+   state='done';return;
+  }
+  say('You climb out into cold night air. The bell goes quiet. At the top of the stairs, something small stops, one step behind you. It has never been outside.');
+  setTimeout(()=>{creatureSays(trust>=4?'can I come with you?':'come?');
+   setTimeout(()=>{state='choice';say('Will you take it with you? Swipe up, or say yes. Swipe down, or say no.');},2500);},9000);
+ },4000);
+}
+function choose(yes){
+ state='done';
+ if(yes){
+  [523,659,784,1046].forEach((f,i)=>bell(f,i*0.5,0,0.2));
+  setTimeout(()=>{say('It follows you up into the night. Its footsteps fall beside yours now, not a beat behind. Right in step. Then it says a word you never taught it.');
+   setTimeout(()=>{creatureSays('friend.');setTimeout(()=>say('You made it out together, in '+calls+' calls. Tap to go down again.'),2500);},10000);},2500);
+ }else{
+  bell(392,0,0,0.2);
+  setTimeout(()=>{say('You tell it to stay. It is quiet for a long time. Then, very softly, it says the only word it is sure of. Not goodbye.');
+   setTimeout(()=>{creatureSays('hello.');setTimeout(()=>say('It wants to be the first thing you hear when you come back. You made it out in '+calls+' calls. Tap to go down again.'),2500);},8500);},2500);
+ }
+}
+
+// ---------- voice ----------
+function command(c){
+ if(state==='choice'){
+  if(/\b(yes|yeah|come|okay|ok|sure)\b/.test(c))return choose(true);
+  if(/\b(no|nope|stay)\b/.test(c))return choose(false);
+  return say('Say yes, or say no.');
+ }
+ if(state!=='play')return;
+ const d=DIRS.find(x=>c.includes(x));
+ if(/hello|hi there|hey|friend/.test(c))reachOut();
+ else if(c.includes('help'))say('Swipe, or say call and a direction, to listen. Double tap, or say go and a direction, to walk. Press and hold, or say hello, to reach out to the creature. Say repeat to hear the room again. Say where to hear which chamber you are in.');
+ else if(c.includes('repeat'))say(ROOMS[room].intro());
+ else if(c.includes('where'))say('Chamber '+(room+1)+' of five. '+ROOMS[room].name+'.');
+ else if(c.includes('restart'))newGame();
+ else if(d&&/\b(go|walk|move)\b/.test(c))go(d);
+ else if(d)call(d);
+ else say('The room waits. Say help if you need it.');
+}
+function listen(){
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R){say('Voice is not available here. Swipe, double tap, and press and hold still work.');return;}
+ hush();
+ const r=new R();r.lang='en-US';busy=true;log('Listening');tone(1200,0,0.15,0,0.08);
+ r.onresult=e=>{const c=e.results[0][0].transcript.toLowerCase();busy=false;setTimeout(()=>command(c),250);};
+ r.onerror=e=>{busy=false;say(e.error==='not-allowed'?'The microphone is blocked. Swipe and double tap still work.':'I did not catch that.');};
+ r.onend=()=>busy=false;
+ try{r.start();}catch(e){busy=false;}
+}
+
+// ---------- touch: the whole screen ----------
+let x0,y0,t0=0,tapTimer=null;
+addEventListener('pointerdown',e=>{x0=e.clientX;y0=e.clientY;t0=Date.now();});
+addEventListener('pointerup',e=>{
+ if(!started){started=true;ac=new (window.AudioContext||window.webkitAudioContext)();newGame();return;}
+ if(busy)return;
+ if(state==='done'){newGame();return;}
+ const dx=e.clientX-x0,dy=e.clientY-y0,swipe=Math.max(Math.abs(dx),Math.abs(dy))>40;
+ if(state==='choice'){if(swipe&&Math.abs(dy)>Math.abs(dx))choose(dy<0);else if(!swipe)listen();return;}
+ if(state!=='play')return;
+ if(swipe){call(Math.abs(dx)>Math.abs(dy)?(dx>0?'east':'west'):(dy>0?'south':'north'));return;}
+ if(Date.now()-t0>700){tone(330,0,0.2,0,0.6,800);tone(990,0.05,0.06,0,0.8);log('You chime softly');reachOut();return;}
+ if(tapTimer){clearTimeout(tapTimer);tapTimer=null;if(last)go(last);else say('Call a direction first.');return;}
+ tapTimer=setTimeout(()=>{tapTimer=null;listen();},350);
+});
+</script></body></html>
