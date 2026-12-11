@@ -75,6 +75,7 @@
             needsStartChoice: false,
             needsGender: false,
             needsRace: false,
+            raceOffer: null,
             needsClass: false,
             initialized: false,
             phase: 'init',

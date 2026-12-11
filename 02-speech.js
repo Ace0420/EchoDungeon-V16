@@ -160,8 +160,11 @@
                     }
                     let command = guesses[0] || '';
                     if (game.needsRace) {
+                        const offering = game.raceOffer !== null && game.raceOffer !== undefined;
+                        const answerGuess = offering ? guesses.find(g => /\b(yes|yeah|yep|yup|sure|no|nope|nah|next)\b/.test(g)) : null;
                         const raceGuess = guesses.find(g => findRace(g));
-                        if (raceGuess) command = raceGuess;
+                        if (answerGuess) command = answerGuess;
+                        else if (raceGuess) command = raceGuess;
                     }
                     displayText(`You said: "${command}"`);
                     stopListening();
@@ -225,6 +228,12 @@
             if (/ (2|two|to|too|second) /.test(t)) return 'elf';
             if (/ (3|three|tree|free|third) /.test(t)) return 'dwarf';
             return null;
+        }
+
+        function raceOfferQuestion(race) {
+            const name = races[race].name;
+            const article = /^[aeiou]/i.test(name) ? 'an' : 'a';
+            return `Would you like to be ${article} ${name}? ${races[race].description}. Say yes or no.`;
         }
 
         function processCommand(command) {
@@ -301,56 +310,41 @@
             
             // Race selection
             if (game.needsRace) {
-                const race = findRace(cmd);
-                if (race === 'human') {
-                    game.player.race = 'human';
+                const raceOrder = ['human', 'elf', 'dwarf', 'orc'];
+                let race = null;
+                
+                // Answering yes or no to "Would you like to be ...?"
+                if (game.raceOffer !== null && game.raceOffer !== undefined) {
+                    if (/\b(yes|yeah|yep|yup|sure|okay|ok|please|correct|right|that one)\b/.test(cmd)) {
+                        race = raceOrder[game.raceOffer];
+                    } else if (/\b(no|nope|nah|next|not|skip)\b/.test(cmd) && !findRace(cmd.replace(/\b(no|not)\b/g, ''))) {
+                        game.raceOffer = (game.raceOffer + 1) % raceOrder.length;
+                        speak(raceOfferQuestion(raceOrder[game.raceOffer]));
+                        return;
+                    }
+                }
+                
+                if (!race) race = findRace(cmd);
+                
+                if (race && races[race]) {
+                    game.raceOffer = null;
+                    game.player.race = race;
                     game.needsRace = false;
                     game.needsClass = true;
                     speakSequence([
-                        'Human chosen! Balanced and versatile.',
-                        'Now choose your class!',
-                        'Warrior: Strong melee fighter with high health.',
-                        'Mage: Master of magic with powerful spells.',
-                        'Rogue: Agile and cunning with special abilities.'
-                    ]);
-                } else if (race === 'elf') {
-                    game.player.race = 'elf';
-                    game.needsRace = false;
-                    game.needsClass = true;
-                    speakSequence([
-                        'Elf chosen! Masters of magic with increased mana.',
-                        'Now choose your class!',
-                        'Warrior: Strong melee fighter with high health.',
-                        'Mage: Master of magic with powerful spells.',
-                        'Rogue: Agile and cunning with special abilities.'
-                    ]);
-                } else if (race === 'dwarf') {
-                    game.player.race = 'dwarf';
-                    game.needsRace = false;
-                    game.needsClass = true;
-                    speakSequence([
-                        'Dwarf chosen! Tough and resilient with extra health.',
-                        'Now choose your class!',
-                        'Warrior: Strong melee fighter with high health.',
-                        'Mage: Master of magic with powerful spells.',
-                        'Rogue: Agile and cunning with special abilities.'
-                    ]);
-                } else if (race === 'orc') {
-                    game.player.race = 'orc';
-                    game.needsRace = false;
-                    game.needsClass = true;
-                    speakSequence([
-                        'Orc chosen! Strong warriors with bonus health.',
+                        `${races[race].name} chosen! ${races[race].description}.`,
                         'Now choose your class!',
                         'Warrior: Strong melee fighter with high health.',
                         'Mage: Master of magic with powerful spells.',
                         'Rogue: Agile and cunning with special abilities.'
                     ]);
                 } else {
+                    // Not understood: go through the races one at a time, so a yes or no is enough.
+                    if (game.raceOffer === null || game.raceOffer === undefined) game.raceOffer = 0;
                     speakSequence([
                         cmd ? `I heard ${cmd}.` : 'I did not catch that.',
-                        'Please choose Human, Elf, Dwarf, or Orc.',
-                        'Or say a number: one for Human, two for Elf, three for Dwarf, four for Orc.'
+                        'Let us go one at a time.',
+                        raceOfferQuestion(raceOrder[game.raceOffer])
                     ]);
                 }
                 return;
