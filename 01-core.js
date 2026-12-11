@@ -72,6 +72,7 @@
             combat: null,
             listening: false,
             started: false,
+            needsStartChoice: false,
             needsGender: false,
             needsRace: false,
             needsClass: false,

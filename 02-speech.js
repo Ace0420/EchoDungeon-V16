@@ -230,6 +230,45 @@
         function processCommand(command) {
             const cmd = command.toLowerCase().trim();
             
+            // Start of play when saved heroes exist: load one, or make a new one.
+            if (game.needsStartChoice) {
+                const heroes = savedHeroes();
+                const hero = matchSavedHero(cmd);
+                if (/\b(new|create|fresh)\b/.test(cmd)) {
+                    game.needsStartChoice = false;
+                    game.needsGender = true;
+                    speakSequence([
+                        'Let us create a new hero!',
+                        'First, what is your gender? Say male, or female.'
+                    ]);
+                } else if (hero) {
+                    loadGame(hero.name);
+                } else if (/\b(list|saves|who)\b/.test(cmd)) {
+                    listSavedCharacters();
+                } else if (heroes.length === 1 && /\b(load|continue|resume|yes|play|back|old)\b/.test(cmd)) {
+                    loadGame(heroes[0].name);
+                } else {
+                    speakSequence([
+                        cmd ? `I heard ${cmd}.` : 'I did not catch that.',
+                        heroes.length === 1
+                            ? `Say load ${heroes[0].name}, or say new hero.`
+                            : 'Say load and a hero\'s name, list saves to hear them, or new hero.'
+                    ]);
+                }
+                return;
+            }
+            
+            // A saved hero can be loaded at any point while making a new one.
+            if (!game.initialized && /\b(load|continue|resume)\b/.test(cmd)) {
+                const hero = matchSavedHero(cmd);
+                if (hero) {
+                    loadGame(hero.name);
+                } else {
+                    listSavedCharacters();
+                }
+                return;
+            }
+            
             // Gender selection with flexible recognition
             if (game.needsGender) {
                 if ((cmd.includes('male') || cmd.includes('dude')) && !cmd.includes('female')) {
@@ -339,6 +378,17 @@
             
             // Name input
             if (game.player.class && !game.player.name) {
+                // Never let a new hero take a saved hero's name: the new one
+                // would save over the old one.
+                command = command.replace(/[.!?,;:]+$/, '').trim();
+                const clash = savedHeroes().find(h => h.plain && h.plain === plainName(command));
+                if (clash) {
+                    speakSequence([
+                        `You already have a saved hero named ${clash.name}.`,
+                        `Say load ${clash.name} to play that hero, or say a different name for this one.`
+                    ]);
+                    return;
+                }
                 game.player.name = command.charAt(0).toUpperCase() + command.slice(1);
                 initializeCharacter();
                 return;

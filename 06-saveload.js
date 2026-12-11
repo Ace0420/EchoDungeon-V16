@@ -125,6 +125,64 @@
         }
 
         // ============================================================
+        // FINDING SAVED HEROES
+        // Looks at every saved hero on this phone, including any that
+        // are missing from the character list. Reads only, never writes.
+        // ============================================================
+
+        function plainName(text) {
+            return String(text || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+        }
+
+        function savedHeroes() {
+            const heroes = [];
+            const seen = {};
+            try {
+                const keys = [];
+                const charList = JSON.parse(localStorage.getItem('echoDungeon_characters') || '[]');
+                for (const n of charList) keys.push(`echoDungeon_char_${n}`);
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && k.indexOf('echoDungeon_char_') === 0) keys.push(k);
+                }
+                for (const key of keys) {
+                    if (seen[key]) continue;
+                    seen[key] = true;
+                    let data = null;
+                    try { data = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { data = null; }
+                    if (!data || !data.player || !data.player.name) continue;
+                    heroes.push({
+                        key: key,
+                        name: data.player.name,
+                        plain: plainName(data.player.name),
+                        line: `${data.player.name}, level ${data.player.level} ${data.player.race} ${data.player.class}, floor ${(data.dungeon && data.dungeon.currentLevel) || 1}.`,
+                        timestamp: data.timestamp || 0
+                    });
+                }
+            } catch (e) {}
+            heroes.sort((a, b) => b.timestamp - a.timestamp);   // newest first
+            return heroes;
+        }
+
+        // Finds the saved hero whose name was said, or null.
+        function matchSavedHero(text) {
+            const said = ' ' + plainName(text) + ' ';
+            const heroes = savedHeroes();
+            for (const h of heroes) {
+                if (h.plain && said.indexOf(' ' + h.plain + ' ') !== -1) return h;
+            }
+            // Allow a near miss on a single word name, like "lisa" heard as "lissa".
+            for (const h of heroes) {
+                if (h.plain && h.plain.indexOf(' ') === -1 && h.plain.length >= 4) {
+                    for (const w of said.trim().split(' ')) {
+                        if (w.length >= 4 && (h.plain.indexOf(w) === 0 || w.indexOf(h.plain) === 0)) return h;
+                    }
+                }
+            }
+            return null;
+        }
+
+        // ============================================================
         // LOAD GAME SYSTEM
         // ============================================================
         
@@ -135,7 +193,8 @@
             }
             
             try {
-                const saveKey = `echoDungeon_char_${characterName.toLowerCase()}`;
+                const hero = matchSavedHero(characterName);
+                const saveKey = hero ? hero.key : `echoDungeon_char_${characterName.toLowerCase()}`;
                 const saveDataString = localStorage.getItem(saveKey);
                 
                 if (!saveDataString) {
@@ -156,6 +215,12 @@
                 game.started = true;
                 game.initialized = true;
                 game.combat = null;
+                game.needsStartChoice = false;
+                game.needsGender = false;
+                game.needsRace = false;
+                game.needsClass = false;
+                game.merchantOpen = false;
+                if (typeof micButton !== 'undefined') micButton.classList.remove('start-button');
                 
                 // Recalculate defense
                 updateDefense();
@@ -178,32 +243,15 @@
         // ============================================================
         
         function listSavedCharacters() {
-            try {
-                const charList = JSON.parse(localStorage.getItem('echoDungeon_characters') || '[]');
-                
-                if (charList.length === 0) {
-                    speak('No saved characters. Start a new game and say save!');
-                    return;
-                }
-                
-                let messages = [`You have ${charList.length} saved character${charList.length > 1 ? 's' : ''}.`];
-                
-                for (let charName of charList) {
-                    const saveKey = `echoDungeon_char_${charName}`;
-                    const saveData = JSON.parse(localStorage.getItem(saveKey) || '{}');
-                    
-                    if (saveData.player) {
-                        messages.push(`${saveData.player.name}: Level ${saveData.player.level} ${saveData.player.race} ${saveData.player.class}, Floor ${saveData.dungeon?.currentLevel || 1}.`);
-                    }
-                }
-                
-                messages.push('Say load followed by character name.');
-                
-                speakSequence(messages);
-                
-            } catch (e) {
-                speak('Error reading save files.');
+            const heroes = savedHeroes();
+            if (heroes.length === 0) {
+                speak('No saved characters. Start a new game and say save!');
+                return;
             }
+            const messages = [`You have ${heroes.length} saved character${heroes.length > 1 ? 's' : ''}.`];
+            for (const h of heroes) messages.push(h.line);
+            messages.push('Say load followed by character name.');
+            speakSequence(messages);
         }
 
         // ============================================================

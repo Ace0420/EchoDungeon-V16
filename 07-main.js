@@ -103,8 +103,24 @@
         function handleClick() {
             if (!game.started) {
                 game.started = true;
-                game.needsGender = true;
                 micButton.classList.remove('start-button');
+                const heroes = savedHeroes();
+                if (heroes.length > 0) {
+                    // Offer saved heroes first, so a new hero never replaces an old one by accident.
+                    game.needsStartChoice = true;
+                    const lines = ['Welcome back to Echo Dungeon V-16!'];
+                    if (heroes.length === 1) {
+                        lines.push(`Your saved hero is ${heroes[0].line}`);
+                        lines.push(`Tap and say load ${heroes[0].name} to carry on, or say new hero to start fresh.`);
+                    } else {
+                        lines.push(`You have ${heroes.length} saved heroes.`);
+                        for (const h of heroes) lines.push(h.line);
+                        lines.push('Tap and say load, then the hero\'s name. Or say new hero to start fresh.');
+                    }
+                    speakSequence(lines);
+                    return;
+                }
+                game.needsGender = true;
                 speakSequence([
                     'Welcome to Echo Dungeon V-16!',
                     'Let us create your hero!',
