@@ -14,7 +14,7 @@
                 return;
             }
             game.merchantOpen = true;
-            speak('A mysterious merchant greets you. Say what do you have to see wares, buy item name to purchase, or leave to exit.');
+            speak('A mysterious merchant greets you. Say what do you have to see wares, buy and an item name to purchase, sell junk to sell your loot, what can I sell, or leave to exit.');
         }
 
         function listMerchantWares() {
@@ -583,6 +583,163 @@
             game.player.gold += totalGold;
             game.player.junkBag = [];
             speak(`You sold all junk for ${totalGold} gold! Total gold: ${game.player.gold}.`);
+        }
+
+        // ============================================================
+        // SELLING
+        // "Sell junk" sells every gem and valuable, everything in the junk
+        // bag, and spare gear that is no better than what you wear or is
+        // for another class. "Sell" and an item name sells one thing,
+        // such as an early ring or amulet. Works anywhere, and at the merchant.
+        // ============================================================
+
+        const GEAR_SLOTS = [
+            { list: 'weapons', slot: 'weapon' },
+            { list: 'armor', slot: 'armor' },
+            { list: 'shields', slot: 'shield' },
+            { list: 'helmets', slot: 'helmet' },
+            { list: 'gloves', slot: 'gloves' },
+            { list: 'boots', slot: 'boots' },
+            { list: 'bracelets', slot: 'bracelet' }
+        ];
+
+        function gearInfo(name) {
+            for (const g of GEAR_SLOTS) {
+                const found = (equipment[g.list] || []).find(i => i.name === name);
+                if (found) return { data: found, slot: g.slot };
+            }
+            const shop = merchantItems.find(i => i.name === name &&
+                ['weapon', 'armor', 'shield', 'helmet', 'gloves', 'boots', 'bracelet'].includes(i.type));
+            if (shop) return { data: shop, slot: shop.type };
+            return null;
+        }
+
+        function gearScore(data) {
+            if (!data) return 0;
+            return (data.attack || 0) + (data.defense || 0) + (data.mana || 0) / 2 + (data.health || 0) / 5;
+        }
+
+        // Gold the merchant pays for one item, or 0 if it can't be sold.
+        function sellValue(name) {
+            const treasure = treasures.find(t => t.name === name);
+            if (treasure) return treasure.value;
+            const gear = gearInfo(name);
+            if (gear) return Math.max(10, Math.floor((gear.data.value || gear.data.price || 40) * 0.5));
+            const ring = rings.find(r => r.name === name);
+            if (ring) return ring.minLevel >= 20 ? 900 : ring.minLevel >= 10 ? 300 : 60;
+            if (typeof name === 'string' && name.indexOf('Book of ') === 0) return 100;
+            const shop = merchantItems.find(i => i.name === name);
+            if (shop && shop.price && shop.type !== 'potion' && shop.type !== 'special_potion') return Math.floor(shop.price * 0.5);
+            return 0;
+        }
+
+        // Spare gear: for another class, or no better than what is worn in that slot.
+        function isSpareGear(name) {
+            const gear = gearInfo(name);
+            if (!gear) return false;
+            if (gear.data.class && gear.data.class !== game.player.class) return true;
+            let worn;
+            if (gear.slot === 'bracelet') {
+                if (!game.player.leftBracelet || !game.player.rightBracelet) return false;
+                const l = gearInfo(game.player.leftBracelet), r = gearInfo(game.player.rightBracelet);
+                worn = Math.min(gearScore(l && l.data), gearScore(r && r.data));
+            } else {
+                const wornName = game.player[gear.slot];
+                if (!wornName) return false;
+                const w = gearInfo(wornName);
+                worn = gearScore(w && w.data);
+            }
+            return gearScore(gear.data) <= worn;
+        }
+
+        function sellJunkAndLoot() {
+            const sold = [];
+            let total = 0;
+            const keep = [];
+            for (const item of game.player.inventory) {
+                const value = sellValue(item);
+                const isTreasure = treasures.some(t => t.name === item);
+                if (value > 0 && (isTreasure || isSpareGear(item))) {
+                    total += value;
+                    sold.push(item);
+                } else {
+                    keep.push(item);
+                }
+            }
+            for (const item of game.player.junkBag) {
+                total += sellValue(item);
+                sold.push(item);
+            }
+            if (sold.length === 0) {
+                speak('You have no junk to sell. Gems, valuables, and spare gear you cannot use are sold as junk. Say sell and an item name to sell something else.');
+                return;
+            }
+            game.player.inventory = keep;
+            game.player.junkBag = [];
+            game.player.gold += total;
+            speak(`You sold ${sold.length} item${sold.length > 1 ? 's' : ''} for ${total} gold. Total gold: ${game.player.gold}.`);
+        }
+
+        function sellOneItem(command) {
+            const said = ' ' + command.toLowerCase().replace(/[^a-z' ]+/g, ' ') + ' ';
+            let best = null;
+            for (const item of game.player.inventory) {
+                const name = String(item).toLowerCase();
+                const short = name.replace(/^(book of |ring of (the )?)/, '');
+                if ((said.includes(' ' + name + ' ') || said.includes(' ' + short + ' ')) && (!best || item.length > best.length)) {
+                    best = item;
+                }
+            }
+            if (!best) {
+                const worn = game.player.equippedRings.concat([game.player.equippedAmulet]).filter(Boolean)
+                    .find(n => said.includes(' ' + n.toLowerCase() + ' ') || said.includes(' ' + n.toLowerCase().replace(/^ring of (the )?/, '') + ' '));
+                if (worn) {
+                    speak(`You are wearing ${worn}. Take it off first, then sell it.`);
+                } else {
+                    speak('You are not carrying that. Say what can I sell to hear your items and prices.');
+                }
+                return;
+            }
+            const value = sellValue(best);
+            if (value <= 0) {
+                speak(`The merchant will not buy ${best}.`);
+                return;
+            }
+            game.player.inventory.splice(game.player.inventory.indexOf(best), 1);
+            game.player.gold += value;
+            speak(`You sold ${best} for ${value} gold. Total gold: ${game.player.gold}.`);
+        }
+
+        function listSellable() {
+            const counts = {};
+            for (const item of game.player.inventory) {
+                if (sellValue(item) > 0) counts[item] = (counts[item] || 0) + 1;
+            }
+            const names = Object.keys(counts);
+            if (names.length === 0 && game.player.junkBag.length === 0) {
+                speak('You have nothing to sell.');
+                return;
+            }
+            const messages = ['You can sell:'];
+            for (const n of names) {
+                messages.push(`${counts[n] > 1 ? counts[n] + ' ' : ''}${n}, ${sellValue(n)} gold${counts[n] > 1 ? ' each' : ''}.`);
+            }
+            if (game.player.junkBag.length) messages.push(`Plus ${game.player.junkBag.length} ${game.player.junkBag.length === 1 ? "thing" : "things"} in your junk bag.`);
+            messages.push('Say sell junk to sell all gems, valuables and spare gear, or sell and an item name.');
+            speakSequence(messages);
+        }
+
+        // Returns true if the command was about selling.
+        function handleSellCommand(cmd) {
+            if (!/\b(sell|cell|sale|sel|sells|selling)\b/.test(cmd) && !/what can i sell/.test(cmd)) return false;
+            if (/\b(what|list|show)\b/.test(cmd)) {
+                listSellable();
+            } else if (/\b(junk|loot|all|everything|treasure|treasures|gems|valuables)\b/.test(cmd)) {
+                sellJunkAndLoot();
+            } else {
+                sellOneItem(cmd.replace(/\b(sell|cell|sale|sel|sells|selling|the|my|a|an)\b/g, ' '));
+            }
+            return true;
         }
 
         // ============================================================

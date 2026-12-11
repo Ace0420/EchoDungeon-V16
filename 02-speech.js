@@ -390,7 +390,9 @@
             
             // Merchant mode
             if (game.merchantOpen) {
-                if (cmd.includes('leave') || cmd.includes('exit') || cmd.includes('close')) {
+                if (handleSellCommand(cmd)) {
+                    // sold, or listed what can be sold
+                } else if (cmd.includes('leave') || cmd.includes('exit') || cmd.includes('close')) {
                     game.merchantOpen = false;
                     speak('You leave the merchant.');
                 } else if (cmd.includes('buy') || cmd.includes('purchase')) {
@@ -402,7 +404,7 @@
                     // In the shop, naming an item is enough to buy it.
                     buyFromMerchant(cmd);
                 } else {
-                    speak('Say buy, what do you have, or leave.');
+                    speak('Say buy, sell junk, what can I sell, what do you have, or leave.');
                 }
                 return;
             }
@@ -428,7 +430,9 @@
             }
             
             // Exploration commands
-            if (cmd.includes('status') || cmd.includes('stats') || cmd.includes('check')) {
+            if (game.initialized && handleSellCommand(cmd)) {
+                // selling works anywhere; checked first so 'sell healing ring' or 'sell chest plate' can't drink a potion or open a chest
+            } else if (cmd.includes('status') || cmd.includes('stats') || cmd.includes('check')) {
                 characterStatus();
             } else if (cmd.includes('inventory') || cmd.includes('items') || cmd.includes('bag')) {
                 listInventory();
@@ -484,8 +488,6 @@
                 giveHint();
             } else if (cmd.includes('junk') && (cmd.includes('add') || cmd.includes('put'))) {
                 addToJunk(cmd);
-            } else if (cmd.includes('sell junk') || cmd.includes('sell all junk')) {
-                sellAllJunk();
             } else if (cmd.includes('view junk') || cmd.includes('check junk')) {
                 viewJunk();
             } else if (cmd.includes('lockpicks') || cmd.includes('lockpick')) {

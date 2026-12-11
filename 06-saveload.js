@@ -411,7 +411,7 @@
                 'Equipment: Equip item name. Equip ring name.',
                 'Remove ring name to unequip rings.',
                 'Books: Read book name to learn spells.',
-                'Junk: Add junk item, Sell all junk.',
+                'Selling: Sell junk sells gems, valuables and spare gear. Sell and an item name sells one thing, like a ring or amulet. What can I sell lists prices.',
                 'Lockpicks: Rogues can use lockpicks.',
                 'Combat: Attack, Defend, Special, Cast spell name, Use potion, Flee.',
                 'Save: Say save. Load: Say load character name.',
