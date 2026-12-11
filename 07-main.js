@@ -121,6 +121,24 @@
         // ============================================================
         
         document.addEventListener('DOMContentLoaded', () => {
+            // The shared hub link (10-hub-link.js): "hub" goes back to the
+            // Echo Hub, "donate" opens the donation page. It is wired in here,
+            // after every file has loaded, and checked before anything else.
+            if (window.EchoHubLink) {
+                EchoHubLink.init({
+                    say: function (text) { speak(text); },
+                    isBusy: function () { return !!game.initialized; }
+                });
+                const gameProcessCommand = window.processCommand;
+                window.processCommand = function (command) {
+                    if (EchoHubLink.isCommand(command)) {
+                        EchoHubLink.handleCommand(command);
+                        return;
+                    }
+                    return gameProcessCommand.apply(this, arguments);
+                };
+            }
+
             checkBrowserSupport();
             setTimeout(() => {
                 speak('Echo Dungeon V16 is ready. Tap the screen to begin.');
