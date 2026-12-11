@@ -143,6 +143,7 @@
                 recognition = new Recognition();
                 recognition.continuous = false;
                 recognition.lang = 'en-US';
+                recognition.maxAlternatives = 5;
                 
                 recognition.onstart = () => {
                     game.listening = true;
@@ -150,7 +151,18 @@
                 };
                 
                 recognition.onresult = (event) => {
-                    const command = event.results[0][0].transcript.toLowerCase().trim();
+                    // The phone offers a few guesses at what was said. At the race step,
+                    // use the first guess that names a race, not only the top guess.
+                    const guesses = [];
+                    const heard = event.results[0];
+                    for (let i = 0; i < heard.length; i++) {
+                        guesses.push(heard[i].transcript.toLowerCase().trim());
+                    }
+                    let command = guesses[0] || '';
+                    if (game.needsRace) {
+                        const raceGuess = guesses.find(g => findRace(g));
+                        if (raceGuess) command = raceGuess;
+                    }
                     displayText(`You said: "${command}"`);
                     stopListening();
                     setTimeout(() => processCommand(command), 500);
@@ -194,6 +206,27 @@
         // COMMAND PROCESSOR
         // ============================================================
         
+        // ============================================================
+        // RACE WORDS
+        // Phones often mishear a short word like "orc", so each race also
+        // answers to the words it tends to be heard as, and to a number.
+        // Returns 'human', 'elf', 'dwarf', 'orc', or null.
+        // ============================================================
+
+        function findRace(text) {
+            const t = ' ' + String(text || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ') + ' ';
+            if (t.includes('human')) return 'human';
+            if (t.includes('dwarf') || / (dwarves|dwarfs|wharf|dorf) /.test(t)) return 'dwarf';
+            if (/ (elf|elves|elk|self) /.test(t)) return 'elf';
+            if (/ (orc|orcs|orc's|ork|orks|orca|orcas|orcish|org|or|ore|oar|oars|arc|ark|oak|work|fork|pork|ok|okay|oc|och|orch|arch|awk|auk|hawk|hork|york|orb) /.test(t)) return 'orc';
+            // Numbers, in the order the races are read out.
+            if (/ (4|four|for|fourth|fore) /.test(t)) return 'orc';
+            if (/ (1|one|won|first) /.test(t)) return 'human';
+            if (/ (2|two|to|too|second) /.test(t)) return 'elf';
+            if (/ (3|three|tree|free|third) /.test(t)) return 'dwarf';
+            return null;
+        }
+
         function processCommand(command) {
             const cmd = command.toLowerCase().trim();
             
@@ -207,7 +240,8 @@
                         'Male selected!',
                         'Now, what is your race?',
                         'You can be a Human, Elf, Dwarf, or Orc.',
-                        'Humans are balanced. Elves have more mana. Dwarves have more health. Orcs are strong warriors.'
+                        'Humans are balanced. Elves have more mana. Dwarves have more health. Orcs are strong warriors.',
+                        'You can also say a number: one for Human, two for Elf, three for Dwarf, four for Orc.'
                     ]);
                 } else if (cmd.includes('female')) {
                     game.player.gender = 'female';
@@ -217,7 +251,8 @@
                         'Female selected!',
                         'Now, what is your race?',
                         'You can be a Human, Elf, Dwarf, or Orc.',
-                        'Humans are balanced. Elves have more mana. Dwarves have more health. Orcs are strong warriors.'
+                        'Humans are balanced. Elves have more mana. Dwarves have more health. Orcs are strong warriors.',
+                        'You can also say a number: one for Human, two for Elf, three for Dwarf, four for Orc.'
                     ]);
                 } else {
                     speak('Please say male, or female.');
@@ -227,7 +262,8 @@
             
             // Race selection
             if (game.needsRace) {
-                if (cmd.includes('human')) {
+                const race = findRace(cmd);
+                if (race === 'human') {
                     game.player.race = 'human';
                     game.needsRace = false;
                     game.needsClass = true;
@@ -238,7 +274,7 @@
                         'Mage: Master of magic with powerful spells.',
                         'Rogue: Agile and cunning with special abilities.'
                     ]);
-                } else if (cmd.includes('elf')) {
+                } else if (race === 'elf') {
                     game.player.race = 'elf';
                     game.needsRace = false;
                     game.needsClass = true;
@@ -249,7 +285,7 @@
                         'Mage: Master of magic with powerful spells.',
                         'Rogue: Agile and cunning with special abilities.'
                     ]);
-                } else if (cmd.includes('dwarf')) {
+                } else if (race === 'dwarf') {
                     game.player.race = 'dwarf';
                     game.needsRace = false;
                     game.needsClass = true;
@@ -260,8 +296,7 @@
                         'Mage: Master of magic with powerful spells.',
                         'Rogue: Agile and cunning with special abilities.'
                     ]);
-                } else if (/\b(orc|orcs|ork|orks|orca|org|or|ore|oar|arc|ark|oak|work|fork|pork)\b/.test(cmd)) {
-                    // The microphone rarely hears "orc" correctly, so accept what it tends to hear instead.
+                } else if (race === 'orc') {
                     game.player.race = 'orc';
                     game.needsRace = false;
                     game.needsClass = true;
@@ -273,7 +308,11 @@
                         'Rogue: Agile and cunning with special abilities.'
                     ]);
                 } else {
-                    speak('Please choose Human, Elf, Dwarf, or Orc.');
+                    speakSequence([
+                        cmd ? `I heard ${cmd}.` : 'I did not catch that.',
+                        'Please choose Human, Elf, Dwarf, or Orc.',
+                        'Or say a number: one for Human, two for Elf, three for Dwarf, four for Orc.'
+                    ]);
                 }
                 return;
             }
