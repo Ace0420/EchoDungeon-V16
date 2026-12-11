@@ -305,7 +305,7 @@
             if (room.type === 'treasure' && !room.looted) {
                 const success = Math.random() < 0.8;
                 if (success) {
-                    speak('You expertly pick the lock! Opening the chest.');
+                    game.lockpickBonus = true;   // openChest says so and adds the extra loot
                     openChest();
                 } else {
                     speak('The lock is too complex. Try again or just open it normally.');

@@ -468,8 +468,16 @@
             }
             
             if (!bookName) {
-                speak('You do not have that book.');
-                return;
+                const books = game.player.inventory.filter(i => typeof i === 'string' && i.indexOf('Book of ') === 0);
+                if (books.length === 1) {
+                    bookName = books[0];
+                } else if (books.length === 0) {
+                    speak('You do not have any books yet. Books turn up in chests, and bosses drop them.');
+                    return;
+                } else {
+                    speak(`You have ${books.length} books: ${books.join(', ')}. Say read and the book's name.`);
+                    return;
+                }
             }
             
             const abilityName = bookName.replace('Book of ', '');

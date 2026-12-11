@@ -189,6 +189,21 @@
         // OPEN CHEST - Floor-appropriate loot
         // ============================================================
         
+        // A book for one of this hero's own class abilities that they can
+        // learn now and do not already know or carry. Null if there is none.
+        function pickAbilityBook() {
+            const carried = game.player.inventory.filter(i => typeof i === 'string' && i.indexOf('Book of ') === 0);
+            const available = abilities.filter(a =>
+                a.class === game.player.class &&
+                (!a.minLevel || game.player.level >= a.minLevel) &&
+                !game.player.learnedAbilities.includes(a.name) &&
+                !carried.includes(`Book of ${a.name}`)
+            );
+            if (available.length === 0) return null;
+            const ability = available[Math.floor(Math.random() * available.length)];
+            return `Book of ${ability.name}`;
+        }
+
         function openChest() {
             const room = game.currentRoom;
             
@@ -298,23 +313,38 @@
                 loot.push(treasure.name);
             }
             
-            // Ability book chance (5% for mages, floor 5+)
-            if (game.player.class === 'mage' && floor >= 5 && Math.random() < 0.05) {
-                const availableAbilities = abilities.filter(a => 
-                    a.class === 'mage' && 
-                    (!a.minLevel || game.player.level >= a.minLevel) &&
-                    !game.player.learnedAbilities.includes(a.name)
-                );
-                
-                if (availableAbilities.length > 0) {
-                    const ability = availableAbilities[Math.floor(Math.random() * availableAbilities.length)];
-                    game.player.inventory.push(`Book of ${ability.name}`);
-                    loot.push(`Book of ${ability.name}`);
+            // A picked lock opens the chest more carefully, so it gives more.
+            const pickedLock = game.lockpickBonus === true;
+            game.lockpickBonus = false;
+            if (pickedLock) {
+                const bonusGold = Math.floor((25 + Math.random() * 25) * floor);
+                game.player.gold += bonusGold;
+                loot.push(`${bonusGold} bonus gold from the hidden compartment`);
+                const gem = treasures[Math.floor(Math.random() * treasures.length)];
+                game.player.inventory.push(gem.name);
+                loot.push(gem.name);
+                if (Math.random() < 0.3) {
+                    const availableRings = rings.filter(r => !r.minLevel || game.player.level >= r.minLevel);
+                    if (availableRings.length > 0) {
+                        const ring = availableRings[Math.floor(Math.random() * availableRings.length)];
+                        game.player.inventory.push(ring.name);
+                        loot.push(ring.name);
+                    }
+                }
+            }
+            
+            // Ability book chance, for every class, on every floor.
+            // 15% from a chest, 40% from a chest whose lock was picked.
+            if (Math.random() < (pickedLock ? 0.4 : 0.15)) {
+                const book = pickAbilityBook();
+                if (book) {
+                    game.player.inventory.push(book);
+                    loot.push(book);
                 }
             }
             
             // Announce loot
-            const messages = ['You open the chest!'];
+            const messages = [pickedLock ? 'You expertly pick the lock and find a hidden compartment!' : 'You open the chest!'];
             for (let item of loot) {
                 messages.push(`You found ${item}!`);
             }

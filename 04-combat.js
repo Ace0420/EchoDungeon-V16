@@ -40,18 +40,38 @@
             ]);
         }
 
+        // The toughest ordinary enemy that can appear on this floor, at this floor's strength.
+        function strongestFloorEnemy(floor) {
+            let best = null;
+            for (let d = 0; d <= 22; d++) {
+                const t = enemies[getEnemyByDistance(d)];
+                if (!t) continue;
+                const hp = Math.floor(t.health * (1 + (floor - 1) * 0.3));
+                const dmg = Math.floor(t.damage * (1 + (floor - 1) * 0.25));
+                if (!best || hp > best.health) best = { health: hp, damage: Math.max(dmg, best ? best.damage : 0), gold: Math.floor(t.gold * floor), exp: Math.floor(t.exp * floor) };
+                else best.damage = Math.max(best.damage, dmg);
+            }
+            return best;
+        }
+
         function startBossCombat() {
             const floor = game.dungeon.currentLevel;
             const bossTemplate = enemies.lichKing;
             
+            // The floor boss is always the strongest foe on its floor:
+            // at least half again the health of the toughest ordinary enemy, and harder hitting.
+            const top = strongestFloorEnemy(floor) || { health: 0, damage: 0, gold: 0, exp: 0 };
+            const bossHealth = Math.max(Math.floor(bossTemplate.health * (1 + (floor - 1) * 0.5)), Math.ceil(top.health * 1.5));
+            const bossDamage = Math.max(Math.floor(bossTemplate.damage * (1 + (floor - 1) * 0.4)), Math.ceil(top.damage * 1.15));
+            
             game.combat = {
                 enemy: {
                     name: bossTemplate.name,
-                    health: Math.floor(bossTemplate.health * (1 + (floor - 1) * 0.5)),
-                    maxHealth: Math.floor(bossTemplate.health * (1 + (floor - 1) * 0.5)),
-                    damage: Math.floor(bossTemplate.damage * (1 + (floor - 1) * 0.4)),
-                    gold: Math.floor(bossTemplate.gold * floor * 2),
-                    exp: Math.floor(bossTemplate.exp * floor * 2),
+                    health: bossHealth,
+                    maxHealth: bossHealth,
+                    damage: bossDamage,
+                    gold: Math.max(Math.floor(bossTemplate.gold * floor * 2), top.gold * 2),
+                    exp: Math.max(Math.floor(bossTemplate.exp * floor * 2), top.exp * 2),
                     fleeChance: 0,
                     regenerate: bossTemplate.regenerate * floor,
                     frozen: false,
@@ -579,6 +599,11 @@
                 game.player.inventory.push('Supreme Mana Potion');
                 game.player.gold += 500;
                 messages.push('You found Supreme potions and 500 bonus gold!');
+                const book = pickAbilityBook();
+                if (book) {
+                    game.player.inventory.push(book);
+                    messages.push(`The boss also dropped the ${book}! Say read book to learn it.`);
+                }
             }
             
             speakSequence(messages, () => {
