@@ -590,7 +590,7 @@
         // "Sell junk" sells every gem and valuable, everything in the junk
         // bag, and spare gear that is no better than what you wear or is
         // for another class. "Sell" and an item name sells one thing,
-        // such as an early ring or amulet. Works anywhere, and at the merchant.
+        // such as an early ring or amulet. Only at a merchant.
         // ============================================================
 
         const GEAR_SLOTS = [
@@ -730,8 +730,13 @@
         }
 
         // Returns true if the command was about selling.
+        function isSellCommand(cmd) {
+            return /\b(sell|cell|sale|sel|sells|selling)\b/.test(cmd);
+        }
+
+        // Only called while the merchant is open.
         function handleSellCommand(cmd) {
-            if (!/\b(sell|cell|sale|sel|sells|selling)\b/.test(cmd) && !/what can i sell/.test(cmd)) return false;
+            if (!isSellCommand(cmd)) return false;
             if (/\b(what|list|show)\b/.test(cmd)) {
                 listSellable();
             } else if (/\b(junk|loot|all|everything|treasure|treasures|gems|valuables)\b/.test(cmd)) {

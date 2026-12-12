@@ -430,8 +430,9 @@
             }
             
             // Exploration commands
-            if (game.initialized && handleSellCommand(cmd)) {
-                // selling works anywhere; checked first so 'sell healing ring' or 'sell chest plate' can't drink a potion or open a chest
+            if (game.initialized && isSellCommand(cmd)) {
+                // checked first so 'sell healing ring' or 'sell chest plate' can't drink a potion or open a chest
+                speak('Only a merchant buys loot. Find a merchant room, say merchant, then say sell junk.');
             } else if (cmd.includes('status') || cmd.includes('stats') || cmd.includes('check')) {
                 characterStatus();
             } else if (cmd.includes('inventory') || cmd.includes('items') || cmd.includes('bag')) {
