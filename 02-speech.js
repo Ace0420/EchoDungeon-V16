@@ -136,6 +136,48 @@
         const LISTEN_LIMIT_MS = 15000;
         const MIC_HELP = 'Echo Dungeon needs your permission to use the microphone. In Chrome, tap the icon at the left end of the address bar, choose Permissions, and turn on Microphone. If Chrome itself is not allowed, open your phone settings, then Apps, Chrome, Permissions, Microphone, and choose Allow. Then tap the screen and try again.';
 
+        // MICROPHONE ACCESS, BLIND FRIENDLY
+        // The first time, Chrome pops up a small question asking whether this
+        // page may use the microphone. Before that happens, say what is coming
+        // and how to answer it with TalkBack. If the microphone is blocked,
+        // say how to turn it on instead of trying and failing.
+        let micPermission = 'unknown'; // 'granted', 'denied', 'prompt' or 'unknown'
+        let micAskExplained = false;
+        try {
+            if (navigator.permissions && navigator.permissions.query) {
+                navigator.permissions.query({ name: 'microphone' }).then(function (status) {
+                    micPermission = status.state;
+                    status.onchange = function () { micPermission = status.state; };
+                }).catch(function () {});
+            }
+        } catch (e) {}
+        const MIC_ASK = 'Before I can listen, your phone will ask whether Echo Dungeon may use the microphone. ' +
+            'When it asks, choose the option that starts with Allow. With TalkBack on, swipe right until you hear Allow, then double tap. ' +
+            'Tap the screen again when you are ready to talk.';
+        // True when listening can start now. Otherwise it has said why not.
+        function micReady() {
+            if (micPermission === 'denied') { speak(MIC_HELP); return false; }
+            if (micPermission === 'prompt' && !micAskExplained) {
+                micAskExplained = true;
+                speak(MIC_ASK);
+                return false;
+            }
+            return true;
+        }
+        // A short buzz when the microphone opens, felt as well as heard.
+        function listenBuzz() {
+            try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
+        }
+        // A Bluetooth keyboard or switch: Space or Enter talks, like a tap.
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== ' ' && event.key !== 'Enter') return;
+            const focused = document.activeElement;
+            if (focused && focused !== document.body && focused !== micButton) return;
+            if (focused === micButton) return; // the button handles its own keys
+            event.preventDefault();
+            micButton.click();
+        });
+
         function startListening() {
             if (!browserSupport.speechRecognition || !browserSupport.https) {
                 speak('Voice recognition requires HTTPS and a compatible browser like Chrome or Edge.');
@@ -147,6 +189,8 @@
                 speak('Stopped listening.');
                 return;
             }
+
+            if (!micReady()) return;
 
             const session = ++listenSession;
             const isCurrent = () => session === listenSession;
@@ -164,6 +208,7 @@
                     if (!isCurrent()) return;
                     game.listening = true;
                     micButton.classList.add('listening');
+                    listenBuzz();
                 };
                 
                 recognition.onresult = (event) => {
