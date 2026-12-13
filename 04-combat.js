@@ -4,6 +4,54 @@
         // ============================================================
 
         // ============================================================
+        // HIDDEN STATS - Strength, Dexterity, Wisdom
+        // Rolled behind the scenes and never read out. Worked out each
+        // time from race, class and level, so nothing new is saved and
+        // every saved hero gets them too.
+        //   Strength:  more damage on every hit, and warrior skills.
+        //   Dexterity: rogue skills, dodging, fleeing, picking locks.
+        //   Wisdom:    spells hit harder.
+        // ============================================================
+
+        const CLASS_STATS = {
+            warrior: { str: 8, dex: 4, wis: 2, main: 'str' },
+            mage:    { str: 2, dex: 4, wis: 8, main: 'wis' },
+            rogue:   { str: 4, dex: 8, wis: 3, main: 'dex' }
+        };
+        const RACE_STATS = {
+            human: { str: 1, dex: 1, wis: 1 },
+            elf:   { str: -1, dex: 2, wis: 2 },
+            dwarf: { str: 2, dex: -1, wis: 0 },
+            orc:   { str: 3, dex: 0, wis: -1 }
+        };
+
+        function heroStats() {
+            const c = CLASS_STATS[game.player.class] || CLASS_STATS.warrior;
+            const r = RACE_STATS[game.player.race] || { str: 0, dex: 0, wis: 0 };
+            const levels = Math.max(0, (game.player.level || 1) - 1);
+            const stats = {};
+            ['str', 'dex', 'wis'].forEach(k => {
+                // The class's main stat grows every level, the others every third.
+                const growth = k === c.main ? levels : Math.floor(levels / 3);
+                stats[k] = Math.max(1, c[k] + r[k] + growth);
+            });
+            return stats;
+        }
+
+        // Skills scale with the class's own stat: warriors with Strength,
+        // rogues with Dexterity, mages with Wisdom. 2% per point.
+        function skillPower() {
+            const s = heroStats();
+            const stat = game.player.class === 'mage' ? s.wis : game.player.class === 'rogue' ? s.dex : s.str;
+            return 1 + stat * 0.02;
+        }
+
+        function dodgeChance() { return Math.min(0.25, heroStats().dex * 0.015); }
+        function fleeBonus() { return heroStats().dex * 0.01; }
+        function lockpickChance() { return Math.min(0.95, 0.8 + heroStats().dex * 0.01); }
+        function hiddenLockChance() { return Math.min(0.5, 0.3 + heroStats().dex * 0.01); }
+
+        // ============================================================
         // START COMBAT
         // ============================================================
         
@@ -125,6 +173,9 @@
             
             // Level scaling
             damage += (game.player.level - 1) * 3;
+
+            // Strength (hidden)
+            damage += heroStats().str;
             
             // Shadowmeld bonus
             if (game.combat.playerShadowmelded) {
@@ -188,7 +239,7 @@
             
             game.player.mana -= special.cost;
             
-            let damage = special.damage + (game.player.level - 1) * 5;
+            let damage = Math.floor((special.damage + (game.player.level - 1) * 5) * skillPower());
             if (game.combat.enemy.marked) damage = Math.floor(damage * 1.5);
             
             game.combat.enemy.health -= damage;
@@ -281,7 +332,7 @@
         }
 
         function executeDamageSpell(name, data) {
-            let damage = data.damage + (game.player.level - 1) * 6;
+            let damage = Math.floor((data.damage + (game.player.level - 1) * 6) * skillPower());
             if (game.combat.enemy.marked) damage = Math.floor(damage * 1.5);
             
             game.combat.enemy.health -= damage;
@@ -300,7 +351,7 @@
         }
 
         function executeAOESpell(name, data) {
-            let damage = data.damage + (game.player.level - 1) * 6;
+            let damage = Math.floor((data.damage + (game.player.level - 1) * 6) * skillPower());
             if (game.combat.enemy.marked) damage = Math.floor(damage * 1.5);
             
             game.combat.enemy.health -= damage;
@@ -324,7 +375,7 @@
         }
 
         function executeFreezeSpell(name, data) {
-            let damage = data.damage + (game.player.level - 1) * 6;
+            let damage = Math.floor((data.damage + (game.player.level - 1) * 6) * skillPower());
             game.combat.enemy.health -= damage;
             game.combat.enemy.frozen = true;
             game.combat.enemy.timestopTurns = 1;
@@ -352,7 +403,7 @@
         }
 
         function executeStunSpell(name, data) {
-            let damage = data.damage + (game.player.level - 1) * 5;
+            let damage = Math.floor((data.damage + (game.player.level - 1) * 5) * skillPower());
             game.combat.enemy.health -= damage;
             game.combat.enemy.stunned = true;
             
@@ -368,7 +419,7 @@
         }
 
         function executePoisonSpell(name, data) {
-            let damage = data.damage + (game.player.level - 1) * 3;
+            let damage = Math.floor((data.damage + (game.player.level - 1) * 3) * skillPower());
             game.combat.enemy.health -= damage;
             game.combat.enemy.poisoned = true;
             game.combat.enemy.poisonTurns = data.duration || 3;
@@ -388,7 +439,7 @@
         }
 
         function executeSneakSpell(name, data) {
-            let damage = data.damage + (game.player.level - 1) * 5;
+            let damage = Math.floor((data.damage + (game.player.level - 1) * 5) * skillPower());
             if (game.combat.playerShadowmelded) {
                 damage *= 2;
                 game.combat.playerShadowmelded = false;
@@ -414,6 +465,7 @@
             const weaponData = equipment.weapons.find(w => w.name === game.player.weapon);
             if (weaponData) baseDamage += weaponData.attack;
             baseDamage += (game.player.level - 1) * 5;
+            baseDamage += heroStats().str;
             
             const totalDamage = baseDamage * 3;
             game.combat.enemy.health -= totalDamage;
@@ -441,7 +493,7 @@
         }
 
         function executeMarkSpell(name, data) {
-            let damage = data.damage + (game.player.level - 1) * 5;
+            let damage = Math.floor((data.damage + (game.player.level - 1) * 5) * skillPower());
             game.combat.enemy.health -= damage;
             game.combat.enemy.marked = true;
             
@@ -471,7 +523,7 @@
                 return;
             }
             
-            if (Math.random() < game.combat.enemy.fleeChance) {
+            if (Math.random() < Math.min(0.95, game.combat.enemy.fleeChance + fleeBonus())) {
                 speak('You successfully fled from combat!');
                 game.combat = null;
             } else {
@@ -506,7 +558,7 @@
             
             // Poison damage
             if (enemy.poisoned && enemy.poisonTurns > 0) {
-                enemy.health -= 15;
+                enemy.health -= 15 + Math.floor(heroStats().dex / 2);   // Dexterity sharpens poison
                 enemy.poisonTurns--;
                 if (enemy.poisonTurns <= 0) enemy.poisoned = false;
             }
@@ -521,6 +573,13 @@
                 enemy.health = Math.min(enemy.maxHealth, enemy.health + enemy.regenerate);
             }
             
+            // Dexterity (hidden): a chance to slip the blow entirely.
+            if (Math.random() < dodgeChance()) {
+                game.combat.playerDefending = false;
+                speak(`You dodge the ${enemy.name}'s attack! What will you do?`);
+                return;
+            }
+
             // Enemy attack
             let damage = enemy.damage;
             

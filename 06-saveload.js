@@ -304,7 +304,7 @@
             const room = game.currentRoom;
             
             if (room.type === 'treasure' && !room.looted) {
-                const success = Math.random() < 0.8;
+                const success = Math.random() < lockpickChance();   // Dexterity helps
                 if (success) {
                     game.lockpickBonus = true;   // openChest says so and adds the extra loot
                     openChest();
@@ -313,7 +313,7 @@
                 }
             } else {
                 // Find hidden treasure
-                const findChance = 0.3;
+                const findChance = hiddenLockChance();   // Dexterity helps
                 if (Math.random() < findChance) {
                     const goldFound = Math.floor(Math.random() * 50 + 25) * game.dungeon.currentLevel;
                     game.player.gold += goldFound;
