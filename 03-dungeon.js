@@ -597,7 +597,7 @@
                 `Mana: ${game.player.mana} of ${game.player.maxMana}.`,
                 `Gold: ${game.player.gold}.`,
                 `Experience: ${game.player.experience} of ${game.player.experienceToNext}.`,
-                `Attack: ${game.player.baseAttack}. Defense: ${game.player.defense}.`,
+                `Attack: ${heroAttack()}. Defense: ${game.player.defense}.`,
                 `Position: ${game.player.position.x}, ${game.player.position.y} on floor ${game.dungeon.currentLevel}.`
             ];
             

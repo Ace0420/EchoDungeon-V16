@@ -708,19 +708,10 @@
         }
 
         function updateDefense() {
-            game.player.defense = 0;
-            
-            const armorData = equipment.armor.find(a => a.name === game.player.armor);
-            if (armorData) game.player.defense += armorData.defense;
-            
-            const shieldData = equipment.shields.find(s => s.name === game.player.shield);
-            if (shieldData) game.player.defense += shieldData.defense;
-            
-            const helmetData = equipment.helmets.find(h => h.name === game.player.helmet);
-            if (helmetData && helmetData.defense) game.player.defense += helmetData.defense;
-            
-            const bootsData = equipment.boots.find(b => b.name === game.player.boots);
-            if (bootsData && bootsData.defense) game.player.defense += bootsData.defense;
+            // Chest gear and merchant gear both count.
+            const p = game.player;
+            p.defense = gearStat(p.armor, 'defense') + gearStat(p.shield, 'defense') +
+                        gearStat(p.helmet, 'defense') + gearStat(p.boots, 'defense');
         }
 
         // ============================================================

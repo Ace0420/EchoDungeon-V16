@@ -146,36 +146,33 @@
         // PLAYER ATTACK
         // ============================================================
         
-        function playerAttack() {
-            let damage = game.player.baseAttack;
-            
-            // Add weapon damage
-            const weaponData = equipment.weapons.find(w => w.name === game.player.weapon);
-            if (weaponData) damage += weaponData.attack;
-            
-            // Add gloves damage
-            const glovesData = equipment.gloves.find(g => g.name === game.player.gloves);
-            if (glovesData && glovesData.attack) damage += glovesData.attack;
-            
-            // Add bracelet damage
-            const leftBracelet = equipment.bracelets.find(b => b.name === game.player.leftBracelet);
-            if (leftBracelet) damage += leftBracelet.attack;
-            const rightBracelet = equipment.bracelets.find(b => b.name === game.player.rightBracelet);
-            if (rightBracelet) damage += rightBracelet.attack;
-            
-            // Add ring bonuses
-            for (let ring of game.player.equippedRings) {
-                const ringData = rings.find(r => r.name === ring);
-                if (ringData && ringData.stat === 'attack') {
-                    damage += ringData.value;
-                }
-            }
-            
-            // Level scaling
-            damage += (game.player.level - 1) * 3;
+        // One stat from a worn item, whether it came from a chest or the
+        // merchant. (Merchant gear used to count for nothing in fights.)
+        function gearStat(name, stat) {
+            if (!name) return 0;
+            const gear = gearInfo(name);
+            return (gear && gear.data[stat]) || 0;
+        }
 
-            // Strength (hidden)
-            damage += heroStats().str;
+        // What the hero hits for before luck and skills. Base attack already
+        // rises 3 per level, so level isn't added a second time here.
+        function heroAttack() {
+            const p = game.player;
+            let attack = p.baseAttack;
+            attack += gearStat(p.weapon, 'attack');
+            attack += gearStat(p.gloves, 'attack');
+            attack += gearStat(p.leftBracelet, 'attack');
+            attack += gearStat(p.rightBracelet, 'attack');
+            for (let ring of p.equippedRings) {
+                const ringData = rings.find(r => r.name === ring);
+                if (ringData && ringData.stat === 'attack') attack += ringData.value;
+            }
+            attack += heroStats().str;   // Strength (hidden)
+            return attack;
+        }
+
+        function playerAttack() {
+            let damage = heroAttack();
             
             // Shadowmeld bonus
             if (game.combat.playerShadowmelded) {
@@ -462,8 +459,7 @@
 
         function executeRageSpell(name) {
             let baseDamage = game.player.baseAttack;
-            const weaponData = equipment.weapons.find(w => w.name === game.player.weapon);
-            if (weaponData) baseDamage += weaponData.attack;
+            baseDamage += gearStat(game.player.weapon, 'attack');
             baseDamage += (game.player.level - 1) * 5;
             baseDamage += heroStats().str;
             

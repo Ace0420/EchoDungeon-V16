@@ -467,12 +467,15 @@
             }
             
             // Check equipment types
-            const weaponData = equipment.weapons.find(w => w.name === foundItem);
-            const armorData = equipment.armor.find(a => a.name === foundItem);
-            const shieldData = equipment.shields.find(s => s.name === foundItem);
-            const helmetData = equipment.helmets.find(h => h.name === foundItem);
-            const glovesData = equipment.gloves.find(g => g.name === foundItem);
-            const bootsData = equipment.boots.find(b => b.name === foundItem);
+            // Chest gear or merchant gear, so a bought weapon can be worn again.
+            const gear = gearInfo(foundItem);
+            const slot = gear ? gear.slot : '';
+            const weaponData = slot === 'weapon';
+            const armorData = slot === 'armor';
+            const shieldData = slot === 'shield';
+            const helmetData = slot === 'helmet';
+            const glovesData = slot === 'gloves';
+            const bootsData = slot === 'boots';
             
             const itemIndex = game.player.inventory.indexOf(foundItem);
             
