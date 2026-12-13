@@ -8,7 +8,14 @@
         // Boss always at 11,11. Enemy difficulty scales from center 6,6
         // ============================================================
         
+        // How many times the hero has walked into each room on this floor.
+        // Kept only while the page is open, never in saved games. From the
+        // third visit on, a room gets a short description.
+        let roomVisits = {};
+        let briefHintGiven = false;
+
         function generateDungeon() {
+            roomVisits = {};
             game.dungeon.grid = {};
             const center = { x: 6, y: 6 };
             
@@ -115,16 +122,51 @@
                 }
             }
             
-            describeRoom();
+            const visitKey = `${game.dungeon.currentLevel}:${key}`;
+            roomVisits[visitKey] = (roomVisits[visitKey] || 0) + 1;
+            describeRoom(roomVisits[visitKey] > 2 ? 'brief' : undefined);
         }
 
         // ============================================================
         // DESCRIBE ROOM
         // ============================================================
         
-        function describeRoom() {
+        // Short versions for rooms the hero has already been in twice.
+        // Returns '' for rooms that should always get the full version.
+        function briefRoomLine(room) {
+            if (room.type === 'treasure') {
+                if (room.content === 'welcome_chest') return room.looted ? 'The dungeon entrance.' : '';
+                return room.looted ? 'Empty chest room.' : 'Chest room. Say open chest.';
+            }
+            if (room.type === 'special') {
+                if (room.content === 'fountain') return room.used ? 'Dried fountain.' : 'Fountain room. Say drink fountain.';
+                if (room.content === 'shrine') return room.used ? 'Silent shrine.' : 'Shrine room. Say use shrine.';
+                if (room.content === 'merchant') return 'The merchant. Say merchant to trade.';
+                if (room.content === 'stairs') return 'The stairs down. Say use stairs.';
+                return '';
+            }
+            if (room.type === 'combat' || room.type === 'boss') return '';
+            return 'Empty room.';
+        }
+
+        // describeRoom('brief') gives the short version when there is one.
+        // "Look around" always calls it plain, for the full description.
+        function describeRoom(detail) {
             const room = game.currentRoom;
             const pos = game.player.position;
+
+            if (detail === 'brief') {
+                const brief = briefRoomLine(room);
+                if (brief) {
+                    if (!briefHintGiven) {
+                        briefHintGiven = true;
+                        speak(brief + ' You have been here before. Say look around any time for the full description.');
+                    } else {
+                        speak(brief);
+                    }
+                    return;
+                }
+            }
             
             if (room.type === 'combat') {
                 startCombat(room.content);
@@ -447,12 +489,10 @@
                 `You descend to floor ${game.dungeon.currentLevel}!`,
                 'The air grows colder and more dangerous.',
                 'Enemies here are much stronger!'
-            ]);
+            ], () => describeRoom());
             
             generateDungeon();
             saveGame();
-            
-            setTimeout(() => describeRoom(), 1500);
         }
 
         // ============================================================
@@ -580,7 +620,9 @@
                 'Commands: North, South, East, West to move.',
                 'Look around to examine. Search to find hidden items.',
                 'Open chest for treasure.',
-                'Say inventory to see items.',
+                'Say inventory to see items. Say gear to hear what you have equipped and what it does.',
+                'Say examine and an item name to hear what that item does.',
+                'Tap while I am talking to cut me off and speak.',
                 'Use health potion or mana potion.',
                 'Meditate to restore mana. It scales with your level!',
                 'Equip ring, remove ring for accessories.',

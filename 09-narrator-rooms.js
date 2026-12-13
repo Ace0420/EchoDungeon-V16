@@ -316,12 +316,14 @@
     // ------------------------------------------------------------
 
     var originalDescribeRoom = describeRoom;
-    window.describeRoom = function () {
+    window.describeRoom = function (detail) {
         var room = game.currentRoom;
         var calm = !!room && room.type !== 'combat' && room.type !== 'boss';
+        // A room heard twice already gets its short version: no extra line.
+        var brief = detail === 'brief' && typeof briefRoomLine === 'function' && !!briefRoomLine(room);
         var spent = !!room && room.type === 'special' && room.used;
         var flavor = '';
-        if (narrator.enabled && calm && !spent && room !== narrator.lastRoom) {
+        if (narrator.enabled && calm && !spent && !brief && room !== narrator.lastRoom) {
             if (typeof room.flavor !== 'string' || !room.flavor) {
                 room.flavor = pickFrom(ROOM_LINES[roomKind(room)]);
             }

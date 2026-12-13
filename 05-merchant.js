@@ -14,48 +14,113 @@
                 return;
             }
             game.merchantOpen = true;
-            speak('A mysterious merchant greets you. Say what do you have to see wares, buy and an item name to purchase, sell junk to sell your loot, what can I sell, or leave to exit.');
+            speak('A mysterious merchant greets you. Say what do you have to hear the goods in short lists, buy and an item name to purchase, sell junk to sell your loot, what can I sell, or leave to exit.');
         }
 
-        function listMerchantWares() {
-            const messages = ['The merchant offers:'];
+        // What one item for sale does, in a sentence. Returns '' when
+        // the item isn't offered to this hero (wrong class or too deep).
+        function merchantWareLine(item) {
             const level = game.dungeon.currentLevel;
-            
-            merchantItems.forEach(item => {
-                if (item.minLevel && level < item.minLevel) return;
-                
-                if (item.type === 'weapon' && item.class === game.player.class) {
-                    messages.push(`${item.name} for ${item.price} gold. Attack ${item.attack}.`);
-                } else if (item.type === 'armor' && item.class === game.player.class) {
-                    messages.push(`${item.name} for ${item.price} gold. Defense ${item.defense}.`);
-                } else if (item.type === 'shield' && (!item.class || item.class === game.player.class)) {
-                    messages.push(`${item.name} for ${item.price} gold. Defense ${item.defense}.`);
-                } else if (item.type === 'helmet' && (!item.class || item.class === game.player.class)) {
-                    let desc = `${item.name} for ${item.price} gold.`;
-                    if (item.defense) desc += ` Defense ${item.defense}.`;
-                    if (item.mana) desc += ` Mana ${item.mana}.`;
-                    messages.push(desc);
-                } else if (item.type === 'gloves' && (!item.class || item.class === game.player.class)) {
-                    let desc = `${item.name} for ${item.price} gold.`;
-                    if (item.attack) desc += ` Attack ${item.attack}.`;
-                    if (item.mana) desc += ` Mana ${item.mana}.`;
-                    messages.push(desc);
-                } else if (item.type === 'boots' && (!item.class || item.class === game.player.class)) {
-                    let desc = `${item.name} for ${item.price} gold.`;
-                    if (item.defense) desc += ` Defense ${item.defense}.`;
-                    if (item.mana) desc += ` Mana ${item.mana}.`;
-                    if (item.health) desc += ` Health ${item.health}.`;
-                    messages.push(desc);
-                } else if (item.type === 'bracelet') {
-                    messages.push(`${item.name} for ${item.price} gold. Attack ${item.attack}, Mana ${item.mana}.`);
-                } else if (item.type === 'potion') {
-                    messages.push(`${item.name} for ${item.price} gold.`);
-                } else if (item.type === 'special_potion' || item.type === 'special_item' || item.type === 'special_ring' || item.type === 'special_amulet') {
-                    messages.push(`${item.name} for ${item.price} gold. ${item.description || item.effect}.`);
+            if (item.minLevel && level < item.minLevel) return '';
+
+            if (item.type === 'weapon' && item.class === game.player.class) {
+                return `${item.name} for ${item.price} gold. Attack ${item.attack}.`;
+            } else if (item.type === 'armor' && item.class === game.player.class) {
+                return `${item.name} for ${item.price} gold. Defense ${item.defense}.`;
+            } else if (item.type === 'shield' && (!item.class || item.class === game.player.class)) {
+                return `${item.name} for ${item.price} gold. Defense ${item.defense}.`;
+            } else if (item.type === 'helmet' && (!item.class || item.class === game.player.class)) {
+                let desc = `${item.name} for ${item.price} gold.`;
+                if (item.defense) desc += ` Defense ${item.defense}.`;
+                if (item.mana) desc += ` Mana ${item.mana}.`;
+                return desc;
+            } else if (item.type === 'gloves' && (!item.class || item.class === game.player.class)) {
+                let desc = `${item.name} for ${item.price} gold.`;
+                if (item.attack) desc += ` Attack ${item.attack}.`;
+                if (item.mana) desc += ` Mana ${item.mana}.`;
+                return desc;
+            } else if (item.type === 'boots' && (!item.class || item.class === game.player.class)) {
+                let desc = `${item.name} for ${item.price} gold.`;
+                if (item.defense) desc += ` Defense ${item.defense}.`;
+                if (item.mana) desc += ` Mana ${item.mana}.`;
+                if (item.health) desc += ` Health ${item.health}.`;
+                return desc;
+            } else if (item.type === 'bracelet') {
+                return `${item.name} for ${item.price} gold. Attack ${item.attack}, Mana ${item.mana}.`;
+            } else if (item.type === 'potion') {
+                return `${item.name} for ${item.price} gold.`;
+            } else if (item.type === 'special_potion' || item.type === 'special_item' || item.type === 'special_ring' || item.type === 'special_amulet') {
+                return `${item.name} for ${item.price} gold. ${item.description || item.effect}.`;
+            }
+            return '';
+        }
+
+        // The merchant's goods, sorted into short lists so nobody has to
+        // sit through the whole stock. Say a group's name to hear it.
+        const MERCHANT_GROUPS = [
+            { name: 'potions', words: /\b(potions?|elixirs?|drinks?)\b/,
+              types: ['potion', 'special_potion'] },
+            { name: 'weapons and armor', words: /\b(weapons?|armou?rs?|shields?|swords?)\b/,
+              types: ['weapon', 'armor', 'shield'] },
+            { name: 'gear', words: /\b(gear|helmets?|helms?|crowns?|gloves?|gauntlets?|boots?|bracelets?|clothes|clothing)\b/,
+              types: ['helmet', 'gloves', 'boots', 'bracelet'] },
+            { name: 'magic items', words: /\b(magic|magical|rings?|amulets?|special|charms?|trinkets?)\b/,
+              types: ['special_item', 'special_ring', 'special_amulet'] }
+        ];
+
+        function merchantGroupFor(cmd) {
+            if (!cmd) return null;
+            return MERCHANT_GROUPS.find(group => group.words.test(cmd)) || null;
+        }
+
+        function merchantGroupLines(group) {
+            return merchantItems
+                .filter(item => group.types.includes(item.type))
+                .map(merchantWareLine)
+                .filter(line => line);
+        }
+
+        function listMerchantWares(cmd) {
+            const group = merchantGroupFor(cmd);
+
+            // One group asked for: just that group.
+            if (group) {
+                const lines = merchantGroupLines(group);
+                if (lines.length === 0) {
+                    speak(`The merchant has no ${group.name} for you right now.`);
+                    return;
                 }
-            });
-            messages.push('Say buy followed by the item name to purchase.');
-            speakSequence(messages);
+                speakSequence([`${group.name.charAt(0).toUpperCase() + group.name.slice(1)}:`]
+                    .concat(lines)
+                    .concat(['Say buy and the item name, or name another group.']));
+                return;
+            }
+
+            // "everything": the whole stock, as before.
+            if (cmd && /\b(everything|all)\b/.test(cmd)) {
+                const messages = ['The merchant offers:'];
+                merchantItems.forEach(item => {
+                    const line = merchantWareLine(item);
+                    if (line) messages.push(line);
+                });
+                messages.push('Say buy followed by the item name to purchase.');
+                speakSequence(messages);
+                return;
+            }
+
+            // Otherwise: the groups, with how many items each holds.
+            const offered = MERCHANT_GROUPS
+                .map(g => ({ name: g.name, count: merchantGroupLines(g).length }))
+                .filter(g => g.count > 0);
+            if (offered.length === 0) {
+                speak('The merchant has nothing for you right now.');
+                return;
+            }
+            const parts = offered.map(g => `${g.name}, ${g.count} ${g.count === 1 ? 'item' : 'items'}`);
+            speakSequence([
+                `The merchant has ${parts.join('. ')}.`,
+                'Say a group, like potions, to hear it, or say everything for the whole list.'
+            ]);
         }
 
         function buyFromMerchant(command) {
@@ -84,6 +149,11 @@
             }
 
             if (!itemToBuy) {
+                // "buy a potion" names a group, not an item: read that group.
+                if (merchantGroupFor(command)) {
+                    listMerchantWares(command);
+                    return;
+                }
                 speak('Item not found or not for your class. Say what do you have to see items.');
                 return;
             }
@@ -316,7 +386,7 @@
                 game.player.mana += ringData.value;
                 speak(`You equip ${ringName}! Max mana increased by ${ringData.value}! You have ${game.player.equippedRings.length} rings equipped.`);
             } else if (ringData.stat === 'attack') {
-                speak(`You equip ${ringName}! Attacks are stronger! You have ${game.player.equippedRings.length} rings equipped.`);
+                speak(`You equip ${ringName}! Attack increased by ${ringData.value}! You have ${game.player.equippedRings.length} rings equipped.`);
             }
         }
 
@@ -410,35 +480,35 @@
                 if (game.player.weapon) game.player.inventory.push(game.player.weapon);
                 game.player.weapon = foundItem;
                 game.player.inventory.splice(itemIndex, 1);
-                speak(`You equipped ${foundItem}!`);
+                speak(`You equipped ${foundItem}. ${itemEffectText(foundItem)}`);
             } else if (armorData) {
                 if (game.player.armor) game.player.inventory.push(game.player.armor);
                 game.player.armor = foundItem;
                 game.player.inventory.splice(itemIndex, 1);
-                speak(`You equipped ${foundItem}!`);
+                speak(`You equipped ${foundItem}. ${itemEffectText(foundItem)}`);
                 updateDefense();
             } else if (shieldData) {
                 if (game.player.shield) game.player.inventory.push(game.player.shield);
                 game.player.shield = foundItem;
                 game.player.inventory.splice(itemIndex, 1);
-                speak(`You equipped ${foundItem}!`);
+                speak(`You equipped ${foundItem}. ${itemEffectText(foundItem)}`);
                 updateDefense();
             } else if (helmetData) {
                 if (game.player.helmet) game.player.inventory.push(game.player.helmet);
                 game.player.helmet = foundItem;
                 game.player.inventory.splice(itemIndex, 1);
-                speak(`You equipped ${foundItem}!`);
+                speak(`You equipped ${foundItem}. ${itemEffectText(foundItem)}`);
                 updateDefense();
             } else if (glovesData) {
                 if (game.player.gloves) game.player.inventory.push(game.player.gloves);
                 game.player.gloves = foundItem;
                 game.player.inventory.splice(itemIndex, 1);
-                speak(`You equipped ${foundItem}!`);
+                speak(`You equipped ${foundItem}. ${itemEffectText(foundItem)}`);
             } else if (bootsData) {
                 if (game.player.boots) game.player.inventory.push(game.player.boots);
                 game.player.boots = foundItem;
                 game.player.inventory.splice(itemIndex, 1);
-                speak(`You equipped ${foundItem}!`);
+                speak(`You equipped ${foundItem}. ${itemEffectText(foundItem)}`);
                 updateDefense();
             } else {
                 speak('That item cannot be equipped.');
@@ -745,6 +815,166 @@
                 sellOneItem(cmd.replace(/\b(sell|cell|sale|sel|sells|selling|the|my|a|an)\b/g, ' '));
             }
             return true;
+        }
+
+        // ============================================================
+        // WHAT AN ITEM DOES
+        // Said when an item is equipped, and when the player asks about
+        // it ("examine Iron Helm", "what does my sword do", "gear").
+        // ============================================================
+
+        const EQUIPMENT_LISTS = ['weapons', 'armor', 'shields', 'helmets', 'gloves', 'boots', 'bracelets'];
+        const POTION_AMOUNTS = {
+            'Health Potion': 'restores 50 health', 'Greater Health Potion': 'restores 100 health',
+            'Supreme Health Potion': 'restores 300 health', 'Ultimate Health Potion': 'restores 800 health',
+            'Mana Potion': 'restores 30 mana', 'Greater Mana Potion': 'restores 75 mana',
+            'Supreme Mana Potion': 'restores 200 mana', 'Ultimate Mana Potion': 'restores 500 mana'
+        };
+
+        function joinWithAnd(parts) {
+            if (parts.length <= 1) return parts.join('');
+            return parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
+        }
+
+        function itemEffectText(name) {
+            if (!name) return '';
+            if (name === 'Ring of Regeneration') return 'It heals you 50 health on every enemy turn in a fight.';
+            if (name === "Merchant's Lucky Coin") return 'It gives you 50 percent more gold from everything.';
+            if (name === 'Crystal of Experience') return 'It doubles the experience you gain.';
+            if (POTION_AMOUNTS[name]) return `Drinking it ${POTION_AMOUNTS[name]}.`;
+
+            const ring = rings.find(r => r.name === name);
+            if (ring) {
+                if (ring.stat === 'maxHealth') return `It adds ${ring.value} to your max health.`;
+                if (ring.stat === 'maxMana') return `It adds ${ring.value} to your max mana.`;
+                if (ring.stat === 'attack') return `It adds ${ring.value} to your attack.`;
+            }
+
+            if (name.indexOf('Book of ') === 0) {
+                const ability = abilities.find(a => a.name === name.replace('Book of ', ''));
+                if (ability) return `Reading it teaches ${ability.name}. ${ability.description}. Costs ${ability.cost} mana.`;
+            }
+
+            const treasure = treasures.find(t => t.name === name);
+            if (treasure) return `A treasure worth ${treasure.value} gold to a merchant.`;
+
+            let data = null;
+            for (const list of EQUIPMENT_LISTS) {
+                data = (equipment[list] || []).find(i => i.name === name);
+                if (data) break;
+            }
+            if (!data) data = merchantItems.find(i => i.name === name) || null;
+            if (!data) return '';
+
+            if (data.type === 'special_amulet') {
+                return `It adds ${data.manaValue} to your max mana and makes your spells hit harder.`;
+            }
+            if (data.type === 'special_potion' && data.description) return `${data.description}.`;
+
+            const parts = [];
+            if (data.attack) parts.push(`plus ${data.attack} attack`);
+            if (data.defense) parts.push(`plus ${data.defense} defense`);
+            if (data.mana) parts.push(`plus ${data.mana} mana`);
+            if (data.health) parts.push(`plus ${data.health} health`);
+            return parts.length ? `It gives ${joinWithAnd(parts)}.` : '';
+        }
+
+        // Everything the hero has on, as [where, name] pairs.
+        function equippedItemList() {
+            const p = game.player;
+            const list = [];
+            if (p.weapon) list.push(['weapon', p.weapon]);
+            if (p.armor) list.push(['armor', p.armor]);
+            if (p.shield) list.push(['shield', p.shield]);
+            if (p.helmet) list.push(['head', p.helmet]);
+            if (p.gloves) list.push(['hands', p.gloves]);
+            if (p.boots) list.push(['feet', p.boots]);
+            if (p.leftBracelet) list.push(['left wrist', p.leftBracelet]);
+            if (p.rightBracelet) list.push(['right wrist', p.rightBracelet]);
+            if (p.equippedAmulet) list.push(['neck', p.equippedAmulet]);
+            (p.equippedRings || []).forEach(r => list.push(['ring', r]));
+            (p.specialItems || []).forEach(i => list.push(['charm', i]));
+            return list;
+        }
+
+        function itemLine(name, count) {
+            const times = count > 1 ? `, ${count} of them` : '';
+            const effect = itemEffectText(name);
+            return effect ? `${name}${times}. ${effect}` : `${name}${times}.`;
+        }
+
+        function describeEquipment() {
+            const list = equippedItemList();
+            if (list.length === 0) {
+                speak('You have nothing equipped.');
+                return;
+            }
+            const counts = {};
+            const order = [];
+            list.forEach(([, name]) => {
+                if (!counts[name]) order.push(name);
+                counts[name] = (counts[name] || 0) + 1;
+            });
+            speakSequence(['You have equipped:']
+                .concat(order.map(name => itemLine(name, counts[name])))
+                .concat(['Say examine and an item name to hear one again.']));
+        }
+
+        // Words a player might use for a slot instead of the item's name.
+        const SLOT_WORDS = [
+            ['weapon', /\b(weapon|sword|staff|daggers?|blades?|hammer|warhammer|axe)\b/],
+            ['armor', /\b(armou?r|robes?|chainmail|leather|suit)\b/],
+            ['shield', /\bshield\b/],
+            ['head', /\b(helmet|helm|hood|mask|crown|hat)\b/],
+            ['hands', /\b(gloves?|gauntlets?)\b/],
+            ['feet', /\b(boots?|greaves|shoes)\b/],
+            ['neck', /\b(amulet|necklace)\b/]
+        ];
+
+        // Returns true when it found an item to talk about.
+        function examineItem(cmd) {
+            const equipped = equippedItemList();
+            const owned = equipped.map(e => e[1]).concat(game.player.inventory || []);
+
+            // The longest item name that was said wins.
+            let named = null;
+            owned.forEach(name => {
+                if (typeof name === 'string' && cmd.includes(name.toLowerCase()) &&
+                    (!named || name.length > named.length)) {
+                    named = name;
+                }
+            });
+            if (named) {
+                const effect = itemEffectText(named);
+                speak(effect ? `${named}. ${effect}` : `${named}. It has no special effect.`);
+                return true;
+            }
+
+            // "my rings" or "my bracelets": all of them.
+            if (/\brings?\b/.test(cmd) && (game.player.equippedRings || []).length) {
+                const counts = {};
+                game.player.equippedRings.forEach(r => counts[r] = (counts[r] || 0) + 1);
+                speakSequence(Object.keys(counts).map(r => itemLine(r, counts[r])));
+                return true;
+            }
+            if (/\bbracelets?\b/.test(cmd)) {
+                const worn = equipped.filter(e => e[0].indexOf('wrist') !== -1);
+                if (worn.length) {
+                    speakSequence(worn.map(e => `On your ${e[0]}, ${itemLine(e[1], 1)}`));
+                    return true;
+                }
+            }
+
+            // "examine my helmet": whatever is in that slot.
+            for (const [slot, words] of SLOT_WORDS) {
+                if (!words.test(cmd)) continue;
+                const item = equipped.find(e => e[0] === slot);
+                if (item) {
+                    speak(itemLine(item[1], 1));
+                    return true;
+                }
+            }
+            return false;
         }
 
         // ============================================================

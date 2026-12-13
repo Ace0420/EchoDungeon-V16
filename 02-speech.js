@@ -48,7 +48,21 @@
         // SPEECH SYNTHESIS
         // ============================================================
         
+        // A tap stops the narrator mid-sentence (see stopSpeech below).
+        // speechToken goes up by one on every tap that interrupts. Lines
+        // that were queued behind the interrupted one are skipped, but
+        // anything the game does after speaking (like the enemy's turn)
+        // still happens, so a fight never gets stuck.
+        let speechToken = 0;
+        let skippingStale = false;
+
         function speak(text, callback) {
+            // Lines that come straight after an interrupted line are skipped.
+            if (skippingStale) {
+                if (callback) callback();
+                return;
+            }
+
             if (!window.speechSynthesis) {
                 if (callback) callback();
                 return;
@@ -60,23 +74,44 @@
                 // Ignore
             }
             
+            const token = speechToken;
+            let finished = false;
+            const finish = function() {
+                if (finished) return;
+                finished = true;
+                if (!callback) return;
+                if (token !== speechToken) {
+                    // The player tapped over this line. Do what comes next
+                    // without saying the rest of it.
+                    skippingStale = true;
+                    try { callback(); } finally { skippingStale = false; }
+                } else {
+                    callback();
+                }
+            };
+
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.rate = 1.0;
             utterance.pitch = 1.0;
             utterance.volume = 1.0;
             
-            utterance.onend = function() {
-                if (callback) callback();
-            };
-            
-            utterance.onerror = function() {
-                if (callback) callback();
-            };
+            utterance.onend = finish;
+            utterance.onerror = finish;
             
             try {
                 window.speechSynthesis.speak(utterance);
             } catch(e) {
-                if (callback) callback();
+                finish();
+            }
+        }
+
+        // Stops whatever is being said, and skips the lines queued after it.
+        function stopSpeech() {
+            speechToken++;
+            try {
+                if (window.speechSynthesis) window.speechSynthesis.cancel();
+            } catch(e) {
+                // Ignore
             }
         }
 
@@ -191,6 +226,10 @@
             }
 
             if (!micReady()) return;
+
+            // A tap while the game is talking stops the talking first,
+            // so the player can cut in and the mic doesn't hear the voice.
+            stopSpeech();
 
             const session = ++listenSession;
             const isCurrent = () => session === listenSession;
@@ -504,14 +543,17 @@
                     speak('You leave the merchant.');
                 } else if (cmd.includes('buy') || cmd.includes('purchase')) {
                     buyFromMerchant(cmd);
-                } else if (cmd.includes('what') || cmd.includes('wares') || cmd.includes('stock')) {
-                    listMerchantWares();
+                } else if (cmd.includes('what') || cmd.includes('wares') || cmd.includes('stock') || cmd.includes('list')) {
+                    listMerchantWares(cmd);
                 } else if (merchantItems.some(item => cmd.includes(item.name.toLowerCase()))) {
                     // The microphone often hears "buy" as "by" or "bye".
                     // In the shop, naming an item is enough to buy it.
                     buyFromMerchant(cmd);
+                } else if (merchantGroupFor(cmd) || /\b(everything|all)\b/.test(cmd)) {
+                    // "potions", "weapons", "gear", "magic items" or "everything"
+                    listMerchantWares(cmd);
                 } else {
-                    speak('Say buy, sell junk, what can I sell, what do you have, or leave.');
+                    speak('Say what do you have, a group like potions, buy and an item name, sell junk, or leave.');
                 }
                 return;
             }
@@ -540,6 +582,12 @@
             if (game.initialized && isSellCommand(cmd)) {
                 // checked first so 'sell healing ring' or 'sell chest plate' can't drink a potion or open a chest
                 speak('Only a merchant buys loot. Find a merchant room, say merchant, then say sell junk.');
+            } else if (game.initialized &&
+                       /\b(examine|inspect|look at|describe|what does|what do|what is|what's|whats|tell me about|check)\b/.test(cmd) &&
+                       examineItem(cmd)) {
+                // said what an item does
+            } else if (game.initialized && /\b(gear|equipment|equipped|wearing)\b/.test(cmd)) {
+                describeEquipment();
             } else if (cmd.includes('status') || cmd.includes('stats') || cmd.includes('check')) {
                 characterStatus();
             } else if (cmd.includes('inventory') || cmd.includes('items') || cmd.includes('bag')) {

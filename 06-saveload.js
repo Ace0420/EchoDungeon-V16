@@ -207,6 +207,7 @@
                 // Restore game state
                 Object.assign(game.player, saveData.player);
                 game.dungeon.grid = saveData.dungeon.grid;
+                roomVisits = {};   // visit counts are not saved; start fresh
                 game.dungeon.size = saveData.dungeon.size;
                 game.dungeon.currentLevel = saveData.dungeon.currentLevel;
                 game.dungeon.hasSecretRoom = saveData.dungeon.hasSecretRoom;
