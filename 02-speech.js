@@ -127,16 +127,31 @@
             }
         }
 
+        // Every way listening can end is said out loud: a word that was
+        // not understood, silence, a blocked microphone, a lost connection,
+        // or a phone that never reports back. Each tap gets its own number,
+        // so a late message from an older tap can never stop a newer one.
+        let listenSession = 0;
+        let listenTimer = null;
+        const LISTEN_LIMIT_MS = 15000;
+        const MIC_HELP = 'Echo Dungeon needs your permission to use the microphone. In Chrome, tap the icon at the left end of the address bar, choose Permissions, and turn on Microphone. If Chrome itself is not allowed, open your phone settings, then Apps, Chrome, Permissions, Microphone, and choose Allow. Then tap the screen and try again.';
+
         function startListening() {
             if (!browserSupport.speechRecognition || !browserSupport.https) {
                 speak('Voice recognition requires HTTPS and a compatible browser like Chrome or Edge.');
                 return;
             }
             
-            if (game.listening) {
+            if (game.listening || recognition) {
                 stopListening();
+                speak('Stopped listening.');
                 return;
             }
+
+            const session = ++listenSession;
+            const isCurrent = () => session === listenSession;
+            let settled = false;
+            const missed = (text) => speak(text + ' Tap to try again.');
             
             try {
                 const Recognition = window.webkitSpeechRecognition || window.SpeechRecognition;
@@ -146,11 +161,14 @@
                 recognition.maxAlternatives = 5;
                 
                 recognition.onstart = () => {
+                    if (!isCurrent()) return;
                     game.listening = true;
                     micButton.classList.add('listening');
                 };
                 
                 recognition.onresult = (event) => {
+                    if (!isCurrent()) return;
+                    settled = true;
                     // The phone offers a few guesses at what was said. At the race step,
                     // use the first guess that names a race, not only the top guess.
                     const guesses = [];
@@ -159,6 +177,11 @@
                         guesses.push(heard[i].transcript.toLowerCase().trim());
                     }
                     let command = guesses[0] || '';
+                    if (!command) {
+                        stopListening();
+                        missed('I did not catch that.');
+                        return;
+                    }
                     if (game.needsRace) {
                         const offering = game.raceOffer !== null && game.raceOffer !== undefined;
                         const answerGuess = offering ? guesses.find(g => /\b(yes|yeah|yep|yup|sure|no|nope|nah|next)\b/.test(g)) : null;
@@ -170,38 +193,77 @@
                     stopListening();
                     setTimeout(() => processCommand(command), 500);
                 };
-                
-                recognition.onerror = (event) => {
+
+                recognition.onnomatch = () => {
+                    if (!isCurrent()) return;
+                    settled = true;
                     stopListening();
-                    if (event.error !== 'no-speech' && event.error !== 'aborted') {
-                        speak('Voice error. Try again.');
+                    missed('I did not catch that.');
+                };
+
+                recognition.onerror = (event) => {
+                    if (!isCurrent()) return;
+                    settled = true;
+                    stopListening();
+                    const error = event && event.error;
+                    if (error === 'not-allowed' || error === 'service-not-allowed') {
+                        speak(MIC_HELP);
+                    } else if (error === 'no-speech') {
+                        missed('I did not hear anything.');
+                    } else if (error === 'no-match') {
+                        missed('I did not catch that.');
+                    } else if (error === 'network') {
+                        missed('Listening needs an internet connection, and it dropped.');
+                    } else if (error === 'audio-capture') {
+                        missed('I could not find a working microphone.');
+                    } else if (error !== 'aborted') {
+                        missed('Listening stopped before I caught that.');
                     }
                 };
                 
+                // Some phones end without a result or an error when they do not understand.
                 recognition.onend = () => {
+                    if (!isCurrent()) return;
                     stopListening();
+                    if (!settled) {
+                        settled = true;
+                        missed('I did not catch that.');
+                    }
                 };
+
+                listenTimer = setTimeout(() => {
+                    if (!isCurrent()) return;
+                    const micOpened = game.listening;
+                    stopListening();
+                    if (micOpened) missed('I stopped listening because I did not catch anything.');
+                    else speak(MIC_HELP);
+                }, LISTEN_LIMIT_MS);
                 
                 chirp('start');
                 recognition.start();
                 
             } catch (e) {
                 console.error('Recognition error:', e);
+                stopListening();
                 speak('Could not start listening. Please try again.');
-                game.listening = false;
-                micButton.classList.remove('listening');
             }
         }
 
         function stopListening() {
             if (game.listening) chirp('stop');
             game.listening = false;
+            listenSession++;
+            if (listenTimer) {
+                clearTimeout(listenTimer);
+                listenTimer = null;
+            }
             micButton.classList.remove('listening');
             if (recognition) {
-                try {
-                    recognition.stop();
-                } catch (e) {}
+                const old = recognition;
                 recognition = null;
+                try {
+                    if (old.abort) old.abort(); else old.stop();
+                } catch (e) {}
             }
         }
 
