@@ -374,6 +374,7 @@
                 'The boss is always at position 11, 11. Plan your route!',
                 'The only stairs down are at 11, 10, right next to the boss. They stay sealed until the boss is beaten.',
                 'Enemies get stronger the farther you are from the center.',
+                'From floor 3 down, big creatures hang out with smaller ones. Spells that hit all enemies are great against a group!',
                 'Buy Rings of Regeneration! Stack them for massive healing!',
                 'Elixir of Immortality will save you once. Drink it before tough fights!',
                 'Meditate restores 10 mana per level. Use it often!',
@@ -421,7 +422,7 @@
                 'Books: Read book name to learn spells.',
                 'Selling, at a merchant only: Sell junk sells gems, valuables and spare gear. Sell and an item name sells one thing, like a ring or amulet. What can I sell lists prices.',
                 'Lockpicks: Rogues can use lockpicks.',
-                'Combat: Attack, Defend, Special, Cast spell name, Use potion, Flee.',
+                'Combat: Attack, Defend, Special, Cast spell name, Use potion, Flee. Enemies tells you who is left in a group.',
                 'Save: Say save. Load: Say load character name.',
                 'List saves to see characters.',
                 'Help: Say help. Hint: Say hint for tips.'

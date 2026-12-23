@@ -97,11 +97,14 @@
                     const roll = Math.random() * 100;
                     
                     if (roll < 50) {
+                        const leader = getEnemyByDistance(distance);
                         game.dungeon.grid[key] = {
                             type: 'combat',
-                            content: getEnemyByDistance(distance),
+                            content: leader,
                             visited: false
                         };
+                        const crew = makeEnemyCrew(leader, game.dungeon.currentLevel);
+                        if (crew.length) game.dungeon.grid[key].crew = crew;
                     } else if (roll < 80) {
                         game.dungeon.grid[key] = {
                             type: 'treasure',
@@ -122,6 +125,28 @@
             }
             
             game.currentRoom = game.dungeon.grid['6,6'];
+        }
+
+        // MIXED GROUPS - from floor 3 down, some fights are a big creature
+        // hanging out with smaller ones, like a troll with a few goblins.
+        // The room keeps its group, so it is the same if you flee and come
+        // back, and saves made before this simply have no groups.
+        const ENEMY_SIZES = ['goblin', 'skeleton', 'orc', 'troll', 'demon', 'dragon'];
+
+        function makeEnemyCrew(leader, floor) {
+            if (floor < 3) return [];
+            const rank = ENEMY_SIZES.indexOf(leader);
+            if (rank < 1) return [];                // goblins are the smallest, so no crew
+            const chance = floor >= 8 ? 0.45 : floor >= 5 ? 0.35 : 0.25;
+            if (Math.random() >= chance) return [];
+            const most = floor >= 8 ? 3 : floor >= 5 ? 2 : 1;
+            const count = 1 + Math.floor(Math.random() * most);
+            // The crew is one kind of smaller creature, one to three sizes down.
+            const lowest = Math.max(0, rank - 3);
+            const kind = ENEMY_SIZES[lowest + Math.floor(Math.random() * (rank - lowest))];
+            const crew = [];
+            for (let i = 0; i < count; i++) crew.push(kind);
+            return crew;
         }
 
         function getEnemyByDistance(distance) {
@@ -216,7 +241,7 @@
             }
             
             if (room.type === 'combat') {
-                startCombat(room.content);
+                startCombat(room.content, room.crew);
             } else if (room.type === 'boss') {
                 startBossCombat();
             } else if (room.type === 'treasure') {

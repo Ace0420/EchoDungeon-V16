@@ -630,7 +630,9 @@
             
             // Combat mode
             if (game.combat) {
-                if (cmd.includes('attack') || cmd.includes('fight')) {
+                if (/\b(enemies|enemy|who is left|how many|foes)\b/.test(cmd) && !cmd.includes('attack')) {
+                    listFoes();
+                } else if (cmd.includes('attack') || cmd.includes('fight')) {
                     playerAttack();
                 } else if (cmd.includes('defend') || cmd.includes('block') || cmd.includes('guard')) {
                     playerDefend();
@@ -643,7 +645,7 @@
                 } else if (cmd.includes('flee') || cmd.includes('run') || cmd.includes('escape')) {
                     attemptFlee();
                 } else {
-                    speak('Say attack, defend, special, cast spell, use potion, or flee.');
+                    speak('Say attack, defend, special, cast spell, use potion, or flee. Say enemies to hear who is left.');
                 }
                 return;
             }

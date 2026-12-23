@@ -55,37 +55,123 @@
         // START COMBAT
         // ============================================================
         
-        function startCombat(enemyType) {
+        // One fighter, at this floor's strength. Crew members are the small
+        // fry of a group, so they come in a bit weaker than a lone one.
+        function makeFoe(enemyType, crewMember) {
             const enemyTemplate = enemies[enemyType];
             const floor = game.dungeon.currentLevel;
+            const share = crewMember ? 0.6 : 1;
+            const health = Math.floor(enemyTemplate.health * (1 + (floor - 1) * 0.3) * share);
+            return {
+                name: enemyTemplate.name,
+                health: health,
+                maxHealth: health,
+                damage: Math.floor(enemyTemplate.damage * (1 + (floor - 1) * 0.25) * share),
+                gold: Math.floor(enemyTemplate.gold * floor * share),
+                exp: Math.floor(enemyTemplate.exp * floor * share),
+                fleeChance: enemyTemplate.fleeChance,
+                regenerate: enemyTemplate.regenerate || 0,
+                frozen: false,
+                timestopTurns: 0,
+                poisoned: false,
+                poisonTurns: 0,
+                stunned: false,
+                marked: false
+            };
+        }
+
+        function aName(name) { return (/^[aeiou]/i.test(name) ? 'an ' : 'a ') + name; }
+        function plural(name) { return /s$/.test(name) ? name : name + 's'; }
+        // "a Troll and 2 Goblins", for whoever is still standing
+        function foeList(foes) {
+            const counts = {};
+            const order = [];
+            foes.forEach(f => { if (!counts[f.name]) order.push(f.name); counts[f.name] = (counts[f.name] || 0) + 1; });
+            const parts = order.map(n => counts[n] > 1 ? `${counts[n]} ${plural(n)}` : aName(n));
+            return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
+        }
+        function livingFoes() {
+            if (!game.combat) return [];
+            return [game.combat.enemy].concat((game.combat.pack || []).filter(f => f.health > 0));
+        }
+
+        // crew: optional list of smaller enemy types hanging out with the leader.
+        function startCombat(enemyType, crew) {
+            const leader = makeFoe(enemyType, false);
+            const smalls = (Array.isArray(crew) ? crew : []).filter(t => enemies[t]).map(t => makeFoe(t, true));
+            // The small ones rush in first while the big one hangs back.
+            const order = smalls.concat([leader]);
             
             game.combat = {
-                enemy: {
-                    name: enemyTemplate.name,
-                    health: Math.floor(enemyTemplate.health * (1 + (floor - 1) * 0.3)),
-                    maxHealth: Math.floor(enemyTemplate.health * (1 + (floor - 1) * 0.3)),
-                    damage: Math.floor(enemyTemplate.damage * (1 + (floor - 1) * 0.25)),
-                    gold: Math.floor(enemyTemplate.gold * floor),
-                    exp: Math.floor(enemyTemplate.exp * floor),
-                    fleeChance: enemyTemplate.fleeChance,
-                    regenerate: enemyTemplate.regenerate || 0,
-                    frozen: false,
-                    timestopTurns: 0,
-                    poisoned: false,
-                    poisonTurns: 0,
-                    stunned: false,
-                    marked: false
-                },
+                enemy: order[0],
+                pack: order.slice(1),
+                spoils: { gold: 0, exp: 0 },
+                isGroup: order.length > 1,
                 playerDefending: false,
                 playerShadowmelded: false,
                 secondEnemy: null
             };
             
+            if (!game.combat.isGroup) {
+                speakSequence([
+                    `${aName(leader.name).replace(/^a/, 'A')} blocks your path!`,
+                    `Enemy health: ${leader.health}.`,
+                    'What will you do? Say attack, defend, special, cast a spell, or flee.'
+                ]);
+                return;
+            }
+
+            const crewName = smalls.length > 1 ? `${smalls.length} ${plural(smalls[0].name)}` : aName(smalls[0].name);
             speakSequence([
-                `A ${game.combat.enemy.name} blocks your path!`,
-                `Enemy health: ${game.combat.enemy.health}.`,
+                `${aName(leader.name).replace(/^a/, 'A')} is hanging out here with ${crewName}. They all turn to face you!`,
+                `The ${smalls.length > 1 ? plural(smalls[0].name) : smalls[0].name} rush you first while the ${leader.name} hangs back.`,
+                `You face ${aName(game.combat.enemy.name)} with ${game.combat.enemy.health} health. Say enemies any time to hear who is left.`,
                 'What will you do? Say attack, defend, special, cast a spell, or flee.'
             ]);
+        }
+
+        // Says who is still in the fight, and their health.
+        function listFoes() {
+            const foes = livingFoes();
+            if (foes.length === 0) { speak('There are no enemies here.'); return; }
+            const lines = [foes.length === 1 ? `One enemy left: ${aName(foes[0].name)}.` : `${foes.length} enemies left: ${foeList(foes)}.`];
+            lines.push(`You are fighting the ${foes[0].name}, with ${Math.max(0, foes[0].health)} health.`);
+            foes.slice(1).forEach(f => lines.push(`${f.name}: ${Math.max(0, f.health)} health.`));
+            speakSequence(lines);
+        }
+
+        // Adds a fallen group member's gold and experience to the final reward.
+        function bankFoe(foe) {
+            if (!game.combat || foe.banked) return;
+            foe.banked = true;
+            game.combat.spoils.gold += foe.gold;
+            game.combat.spoils.exp += foe.exp;
+        }
+
+        // Called whenever the enemy you are fighting drops to 0. In a group,
+        // the next one steps up; the fight is won when nobody is left.
+        // afterEnemyTurn: true when it fell during the enemies' own turn.
+        function targetDefeated(afterEnemyTurn) {
+            const c = game.combat;
+            if (!c) return;
+            const rest = (c.pack || []).filter(f => f.health > 0);
+            (c.pack || []).filter(f => f.health <= 0).forEach(bankFoe);
+            if (rest.length === 0) { combatVictory(); return; }
+            const fallen = c.enemy;
+            bankFoe(fallen);
+            c.enemy = rest[0];
+            c.pack = rest.slice(1);
+            const lines = [
+                `The ${fallen.name} falls!`,
+                rest.length === 1 ? `Only the ${rest[0].name} is left.` : `Still standing: ${foeList(rest)}.`,
+                `The ${c.enemy.name} steps up, with ${c.enemy.health} health.`
+            ];
+            if (afterEnemyTurn) {
+                lines.push('What will you do?');
+                speakSequence(lines);
+            } else {
+                speakSequence(lines, () => setTimeout(() => enemyTurn(), 1000));
+            }
         }
 
         // The toughest ordinary enemy that can appear on this floor, at this floor's strength.
@@ -203,7 +289,7 @@
                 `Enemy has ${Math.max(0, game.combat.enemy.health)} health left.`
             ], () => {
                 if (game.combat.enemy.health <= 0) {
-                    setTimeout(() => combatVictory(), 1000);
+                    setTimeout(() => targetDefeated(), 1000);
                 } else {
                     setTimeout(() => enemyTurn(), 1000);
                 }
@@ -247,7 +333,7 @@
                 `Enemy has ${Math.max(0, game.combat.enemy.health)} health left.`
             ], () => {
                 if (game.combat.enemy.health <= 0) {
-                    setTimeout(() => combatVictory(), 1000);
+                    setTimeout(() => targetDefeated(), 1000);
                 } else {
                     setTimeout(() => enemyTurn(), 1000);
                 }
@@ -340,7 +426,7 @@
                 `Enemy has ${Math.max(0, game.combat.enemy.health)} health left.`
             ], () => {
                 if (game.combat.enemy.health <= 0) {
-                    setTimeout(() => combatVictory(), 1000);
+                    setTimeout(() => targetDefeated(), 1000);
                 } else {
                     setTimeout(() => enemyTurn(), 1000);
                 }
@@ -349,22 +435,29 @@
 
         function executeAOESpell(name, data) {
             let damage = Math.floor((data.damage + (game.player.level - 1) * 6) * skillPower());
+            const base = damage;
             if (game.combat.enemy.marked) damage = Math.floor(damage * 1.5);
             
             game.combat.enemy.health -= damage;
             
             const messages = [`You cast ${name}!`, `${damage} damage to all enemies!`];
             
-            if (game.combat.secondEnemy) {
-                game.combat.secondEnemy.health -= damage;
-                messages.push(`Both enemies take ${damage} damage!`);
-            }
+            // Everyone else in a group is hit too.
+            const others = (game.combat.pack || []).filter(f => f.health > 0);
+            others.forEach(f => {
+                f.health -= f.marked ? Math.floor(base * 1.5) : base;
+                if (f.health <= 0) {
+                    bankFoe(f);
+                    messages.push(`The ${f.name} is destroyed!`);
+                }
+            });
+            if (others.length) game.combat.pack = others.filter(f => f.health > 0);
             
             messages.push(`${game.combat.enemy.name} has ${Math.max(0, game.combat.enemy.health)} health left.`);
             
             speakSequence(messages, () => {
                 if (game.combat.enemy.health <= 0) {
-                    setTimeout(() => combatVictory(), 1000);
+                    setTimeout(() => targetDefeated(), 1000);
                 } else {
                     setTimeout(() => enemyTurn(), 1000);
                 }
@@ -383,19 +476,19 @@
                 `Enemy has ${Math.max(0, game.combat.enemy.health)} health left.`
             ], () => {
                 if (game.combat.enemy.health <= 0) {
-                    setTimeout(() => combatVictory(), 1000);
+                    setTimeout(() => targetDefeated(), 1000);
                 }
             });
         }
 
         function executeTimestopSpell(name) {
-            game.combat.enemy.frozen = true;
-            game.combat.enemy.timestopTurns = 2;
+            const foes = livingFoes();
+            foes.forEach(f => { f.frozen = true; f.timestopTurns = 2; });
             
             speakSequence([
                 `You cast ${name}!`,
                 'Time freezes around you!',
-                'The enemy is frozen for 2 turns!'
+                foes.length > 1 ? 'All enemies are frozen for 2 turns!' : 'The enemy is frozen for 2 turns!'
             ]);
         }
 
@@ -410,7 +503,7 @@
                 `Enemy has ${Math.max(0, game.combat.enemy.health)} health left.`
             ], () => {
                 if (game.combat.enemy.health <= 0) {
-                    setTimeout(() => combatVictory(), 1000);
+                    setTimeout(() => targetDefeated(), 1000);
                 }
             });
         }
@@ -428,7 +521,7 @@
                 `Enemy has ${Math.max(0, game.combat.enemy.health)} health left.`
             ], () => {
                 if (game.combat.enemy.health <= 0) {
-                    setTimeout(() => combatVictory(), 1000);
+                    setTimeout(() => targetDefeated(), 1000);
                 } else {
                     setTimeout(() => enemyTurn(), 1000);
                 }
@@ -452,7 +545,7 @@
                 `Enemy has ${Math.max(0, game.combat.enemy.health)} health left.`
             ], () => {
                 if (game.combat.enemy.health <= 0) {
-                    setTimeout(() => combatVictory(), 1000);
+                    setTimeout(() => targetDefeated(), 1000);
                 }
             });
         }
@@ -472,7 +565,7 @@
                 `Enemy has ${Math.max(0, game.combat.enemy.health)} health left.`
             ], () => {
                 if (game.combat.enemy.health <= 0) {
-                    setTimeout(() => combatVictory(), 1000);
+                    setTimeout(() => targetDefeated(), 1000);
                 } else {
                     setTimeout(() => enemyTurn(), 1000);
                 }
@@ -500,7 +593,7 @@
                 `Enemy has ${Math.max(0, game.combat.enemy.health)} health left.`
             ], () => {
                 if (game.combat.enemy.health <= 0) {
-                    setTimeout(() => combatVictory(), 1000);
+                    setTimeout(() => targetDefeated(), 1000);
                 } else {
                     setTimeout(() => enemyTurn(), 1000);
                 }
@@ -536,75 +629,93 @@
         function enemyTurn() {
             if (!game.combat) return;
             
-            const enemy = game.combat.enemy;
+            // Everyone still standing takes a turn: the one you are
+            // fighting first, then the rest of the group.
+            const foes = livingFoes();
+            const solo = foes.length === 1;
+            const messages = [];
+            let hits = 0;
+            let targetDown = false;
             
-            // Check frozen/stunned
-            if (enemy.frozen && enemy.timestopTurns > 0) {
-                enemy.timestopTurns--;
-                if (enemy.timestopTurns <= 0) enemy.frozen = false;
-                speak(`The enemy is frozen for ${enemy.timestopTurns} more turns! What will you do?`);
-                return;
-            }
-            
-            if (enemy.stunned) {
-                enemy.stunned = false;
-                speak('The enemy is stunned and cannot act! What will you do?');
-                return;
-            }
-            
-            // Poison damage
-            if (enemy.poisoned && enemy.poisonTurns > 0) {
-                enemy.health -= 15 + Math.floor(heroStats().dex / 2);   // Dexterity sharpens poison
-                enemy.poisonTurns--;
-                if (enemy.poisonTurns <= 0) enemy.poisoned = false;
-            }
-            
-            if (enemy.health <= 0) {
-                setTimeout(() => combatVictory(), 500);
-                return;
-            }
-            
-            // Enemy regeneration
-            if (enemy.regenerate > 0) {
-                enemy.health = Math.min(enemy.maxHealth, enemy.health + enemy.regenerate);
-            }
-            
-            // Dexterity (hidden): a chance to slip the blow entirely.
-            if (Math.random() < dodgeChance()) {
-                game.combat.playerDefending = false;
-                speak(`You dodge the ${enemy.name}'s attack! What will you do?`);
-                return;
-            }
-
-            // Enemy attack
-            let damage = enemy.damage;
-            
-            if (game.combat.playerDefending) {
-                damage = Math.floor(damage * 0.5);
-                game.combat.playerDefending = false;
-            }
-            
-            // Apply defense
-            damage = Math.max(1, damage - game.player.defense);
-            
-            game.player.health -= damage;
-            
-            const messages = [`${enemy.name} attacks for ${damage} damage!`];
-            
-            // Ring of Regeneration healing (50 per ring, UNLIMITED)
-            let totalRegen = 0;
-            for (let ring of game.player.equippedRings) {
-                if (ring === 'Ring of Regeneration') {
-                    totalRegen += 50;
+            foes.forEach((enemy, i) => {
+                const who = solo ? 'The enemy' : `The ${enemy.name}`;
+                // Check frozen/stunned
+                if (enemy.frozen && enemy.timestopTurns > 0) {
+                    enemy.timestopTurns--;
+                    if (enemy.timestopTurns <= 0) enemy.frozen = false;
+                    messages.push(`${who} is frozen for ${enemy.timestopTurns} more turns!`);
+                    return;
                 }
+                
+                if (enemy.stunned) {
+                    enemy.stunned = false;
+                    messages.push(`${who} is stunned and cannot act!`);
+                    return;
+                }
+                
+                // Poison damage
+                if (enemy.poisoned && enemy.poisonTurns > 0) {
+                    enemy.health -= 15 + Math.floor(heroStats().dex / 2);   // Dexterity sharpens poison
+                    enemy.poisonTurns--;
+                    if (enemy.poisonTurns <= 0) enemy.poisoned = false;
+                }
+                
+                if (enemy.health <= 0) {
+                    if (i === 0) {
+                        targetDown = true;
+                    } else {
+                        bankFoe(enemy);
+                        messages.push(`The ${enemy.name} succumbs to poison!`);
+                    }
+                    return;
+                }
+                
+                // Enemy regeneration
+                if (enemy.regenerate > 0) {
+                    enemy.health = Math.min(enemy.maxHealth, enemy.health + enemy.regenerate);
+                }
+                
+                // Dexterity (hidden): a chance to slip the blow entirely.
+                if (Math.random() < dodgeChance()) {
+                    messages.push(`You dodge the ${enemy.name}'s attack!`);
+                    return;
+                }
+
+                // Enemy attack
+                let damage = enemy.damage;
+                if (game.combat.playerDefending) damage = Math.floor(damage * 0.5);
+                
+                // Apply defense
+                damage = Math.max(1, damage - game.player.defense);
+                game.player.health -= damage;
+                hits++;
+                messages.push(`${enemy.name} attacks for ${damage} damage!`);
+            });
+            game.combat.playerDefending = false;
+            if (game.combat.pack) game.combat.pack = game.combat.pack.filter(f => f.health > 0);
+
+            // A lone enemy that falls to poison ends the fight before it acts.
+            if (targetDown && solo) {
+                setTimeout(() => targetDefeated(), 500);
+                return;
             }
             
-            if (totalRegen > 0) {
-                game.player.health = Math.min(game.player.maxHealth, game.player.health + totalRegen);
-                messages.push(`Your Rings of Regeneration heal ${totalRegen}!`);
+            if (hits > 0) {
+                // Ring of Regeneration healing (50 per ring, UNLIMITED)
+                let totalRegen = 0;
+                for (let ring of game.player.equippedRings) {
+                    if (ring === 'Ring of Regeneration') {
+                        totalRegen += 50;
+                    }
+                }
+                
+                if (totalRegen > 0) {
+                    game.player.health = Math.min(game.player.maxHealth, game.player.health + totalRegen);
+                    messages.push(`Your Rings of Regeneration heal ${totalRegen}!`);
+                }
+                
+                messages.push(`Your health: ${Math.max(0, game.player.health)} of ${game.player.maxHealth}.`);
             }
-            
-            messages.push(`Your health: ${Math.max(0, game.player.health)} of ${game.player.maxHealth}.`);
             
             if (game.player.health <= 0) {
                 // Check for Elixir of Immortality
@@ -613,6 +724,10 @@
                     game.player.activeEffects = game.player.activeEffects.filter(e => e.type !== 'revive');
                     messages.push('The Elixir of Immortality saves you!');
                     messages.push(`You revive with ${game.player.health} health!`);
+                    if (targetDown) {
+                        speakSequence(messages, () => targetDefeated(true));
+                        return;
+                    }
                     messages.push('What will you do?');
                     speakSequence(messages);
                 } else {
@@ -621,6 +736,9 @@
                         setTimeout(() => playerDeath(), 1000);
                     });
                 }
+            } else if (targetDown) {
+                messages.push(`The ${game.combat.enemy.name} succumbs to poison!`);
+                speakSequence(messages, () => targetDefeated(true));
             } else {
                 messages.push('What will you do?');
                 speakSequence(messages);
@@ -635,14 +753,16 @@
             const enemy = game.combat.enemy;
             const isBoss = game.combat.isBoss;
             
-            let goldGained = enemy.gold;
+            const spoils = game.combat.spoils || { gold: 0, exp: 0 };
+            const totalExp = enemy.exp + spoils.exp;
+            let goldGained = enemy.gold + spoils.gold;
             const hasGoldBonus = game.player.specialItems.some(i => i === "Merchant's Lucky Coin");
             if (hasGoldBonus) goldGained = Math.floor(goldGained * 1.5);
             
             game.player.gold += goldGained;
             
             const messages = [
-                `Victory! ${enemy.name} is defeated!`,
+                game.combat.isGroup ? `Victory! The ${enemy.name} falls, and the whole group is beaten!` : `Victory! ${enemy.name} is defeated!`,
                 `You found ${goldGained} gold!`
             ];
             
@@ -658,10 +778,10 @@
                     game.currentRoom.type = 'treasure';
                     game.currentRoom.content = 'boss_chest';
                     game.currentRoom.looted = false;
-                    gainExperience(enemy.exp, () => speak('The boss left a great chest behind. Say open chest to claim its treasure.'));
+                    gainExperience(totalExp, () => speak('The boss left a great chest behind. Say open chest to claim its treasure.'));
                 } else {
                     game.currentRoom.type = 'empty';
-                    gainExperience(enemy.exp);
+                    gainExperience(totalExp);
                 }
             });
         }
