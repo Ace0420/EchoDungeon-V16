@@ -56,7 +56,28 @@
         let speechToken = 0;
         let skippingStale = false;
 
+        // REPEAT
+        // Everything said since the last command, so "repeat" can say it all
+        // again, including lines the player tapped over.
+        let lastLines = [];
+        let asideLine = false;
+
+        // For lines about the microphone, like "I did not catch that".
+        // They are spoken, but "repeat" skips them.
+        function sayAside(text) {
+            asideLine = true;
+            try { speak(text); } finally { asideLine = false; }
+        }
+
+        function repeatLastLines() {
+            const lines = lastLines;
+            lastLines = [];
+            speakSequence(lines.length ? lines : ['There is nothing to repeat yet. Say help for options.']);
+        }
+
         function speak(text, callback) {
+            if (!asideLine) lastLines.push(text);
+
             // Lines that come straight after an interrupted line are skipped.
             if (skippingStale) {
                 if (callback) callback();
@@ -261,10 +282,10 @@
             'Tap the screen again when you are ready to talk.';
         // True when listening can start now. Otherwise it has said why not.
         function micReady() {
-            if (micPermission === 'denied') { speak(MIC_HELP); return false; }
+            if (micPermission === 'denied') { sayAside(MIC_HELP); return false; }
             if (micPermission === 'prompt' && !micAskExplained) {
                 micAskExplained = true;
-                speak(MIC_ASK);
+                sayAside(MIC_ASK);
                 return false;
             }
             return true;
@@ -285,13 +306,13 @@
 
         function startListening() {
             if (!browserSupport.speechRecognition || !browserSupport.https) {
-                speak('Voice recognition requires HTTPS and a compatible browser like Chrome or Edge.');
+                sayAside('Voice recognition requires HTTPS and a compatible browser like Chrome or Edge.');
                 return;
             }
             
             if (game.listening || recognition) {
                 stopListening();
-                speak('Stopped listening.');
+                sayAside('Stopped listening.');
                 return;
             }
 
@@ -304,7 +325,7 @@
             const session = ++listenSession;
             const isCurrent = () => session === listenSession;
             let settled = false;
-            const missed = (text) => speak(text + ' Tap to try again.');
+            const missed = (text) => sayAside(text + ' Tap to try again.');
             
             try {
                 const Recognition = window.webkitSpeechRecognition || window.SpeechRecognition;
@@ -361,7 +382,7 @@
                     stopListening();
                     const error = event && event.error;
                     if (error === 'not-allowed' || error === 'service-not-allowed') {
-                        speak(MIC_HELP);
+                        sayAside(MIC_HELP);
                     } else if (error === 'no-speech') {
                         missed('I did not hear anything.');
                     } else if (error === 'no-match') {
@@ -390,7 +411,7 @@
                     const micOpened = game.listening;
                     stopListening();
                     if (micOpened) missed('I stopped listening because I did not catch anything.');
-                    else speak(MIC_HELP);
+                    else sayAside(MIC_HELP);
                 }, LISTEN_LIMIT_MS);
                 
                 chirp('start');
@@ -399,7 +420,7 @@
             } catch (e) {
                 console.error('Recognition error:', e);
                 stopListening();
-                speak('Could not start listening. Please try again.');
+                sayAside('Could not start listening. Please try again.');
             }
         }
 
@@ -452,6 +473,11 @@
             const name = races[race].name;
             const article = /^[aeiou]/i.test(name) ? 'an' : 'a';
             return `Would you like to be ${article} ${name}? ${races[race].description}. Say yes or no.`;
+        }
+
+        // Says back a word the game did not understand. "Help" was understood.
+        function heardFirst(cmd) {
+            return !cmd || cmd.includes('help') ? '' : `I heard ${cmd}. `;
         }
 
         function processCommand(command) {
@@ -521,7 +547,7 @@
                         'You can also say a number: one for Human, two for Elf, three for Dwarf, four for Orc, five for Halfling.'
                     ]);
                 } else {
-                    speak('Please say male, or female.');
+                    speak(`I heard ${cmd}. Please say male, or female.`);
                 }
                 return;
             }
@@ -583,7 +609,7 @@
                     game.needsClass = false;
                     speak('Perfect! What is your name, cunning rogue?');
                 } else {
-                    speak('Please choose Warrior, Mage, or Rogue.');
+                    speak(`I heard ${cmd}. Please choose Warrior, Mage, or Rogue.`);
                 }
                 return;
             }
@@ -625,7 +651,7 @@
                     // "potions", "weapons", "gear", "magic items" or "everything"
                     listMerchantWares(cmd);
                 } else {
-                    speak('Say what do you have, a group like potions, buy and an item name, sell junk, or leave.');
+                    speak(heardFirst(cmd) + 'Say what do you have, a group like potions, buy and an item name, sell junk, or leave.');
                 }
                 return;
             }
@@ -647,13 +673,31 @@
                 } else if (cmd.includes('flee') || cmd.includes('run') || cmd.includes('escape')) {
                     attemptFlee();
                 } else {
-                    speak('Say attack, defend, special, cast spell, use potion, or flee. Say enemies to hear who is left.');
+                    speak(heardFirst(cmd) + 'Say attack, defend, special, cast spell, use potion, or flee. Say enemies to hear who is left.');
                 }
                 return;
             }
             
+            // Answering "Erase this hero for good?"
+            if (game.confirmDelete) {
+                const doomed = game.confirmDelete;
+                game.confirmDelete = null;
+                if (/\b(yes|yeah|yep|confirm|sure)\b/.test(cmd) && !/\b(no|not|nope)\b/.test(cmd)) {
+                    deleteHero(doomed);
+                } else {
+                    speak(`${doomed} is safe. Nothing was erased.`);
+                }
+                return;
+            }
+
             // Exploration commands
-            if (game.initialized && isSellCommand(cmd)) {
+            // Listing and deleting come first, because both have "save" in them,
+            // and a hero's name can hold another command, like Forrest and "rest".
+            if (/\bdelete\b/.test(cmd)) {
+                deleteSave(cmd.replace(/\b(delete|saved?|saves|hero|character|game|my|the)\b/g, ' ').replace(/\s+/g, ' ').trim());
+            } else if (/\blist\b/.test(cmd) && /\bsave/.test(cmd)) {
+                listSavedCharacters();
+            } else if (game.initialized && isSellCommand(cmd)) {
                 // checked first so 'sell healing ring' or 'sell chest plate' can't drink a potion or open a chest
                 speak('Only a merchant buys loot. Find a merchant room, say merchant, then say sell junk.');
             } else if (game.initialized &&
@@ -708,10 +752,6 @@
                 saveGame(cmd.replace('save', '').replace('game', '').trim() || null);
             } else if (cmd.includes('load')) {
                 loadGame(cmd.replace('load', '').replace('game', '').trim() || null);
-            } else if (cmd.includes('list') && cmd.includes('save')) {
-                listSavedCharacters();
-            } else if (cmd.includes('delete') && cmd.includes('save')) {
-                deleteSave(cmd.replace('delete', '').replace('save', '').trim());
             } else if (cmd.includes('help')) {
                 showHelp();
             } else if (cmd.includes('hint')) {
@@ -723,7 +763,7 @@
             } else if (cmd.includes('lockpicks') || cmd.includes('lockpick')) {
                 useLockpicks();
             } else {
-                speak('Unknown command. Say help for options.');
+                speak(`I heard ${cmd}. Say help for options.`);
             }
         }
 
