@@ -22,7 +22,8 @@
             human: { str: 1, dex: 1, wis: 1 },
             elf:   { str: -1, dex: 2, wis: 2 },
             dwarf: { str: 2, dex: -1, wis: 0 },
-            orc:   { str: 3, dex: 0, wis: -1 }
+            orc:   { str: 3, dex: 0, wis: -1 },
+            halfling: { str: -2, dex: 3, wis: 1 }
         };
 
         function heroStats() {
@@ -46,7 +47,11 @@
             return 1 + stat * 0.02;
         }
 
-        function dodgeChance() { return Math.min(0.25, heroStats().dex * 0.015); }
+        // Halflings' Lucky Break adds 15 percent, up to 40 percent in all.
+        function dodgeChance() {
+            const base = Math.min(0.25, heroStats().dex * 0.015);
+            return game.player.race === 'halfling' ? Math.min(0.4, base + 0.15) : base;
+        }
         function fleeBonus() { return heroStats().dex * 0.01; }
         function lockpickChance() { return Math.min(0.95, 0.8 + heroStats().dex * 0.01); }
         function hiddenLockChance() { return Math.min(0.5, 0.3 + heroStats().dex * 0.01); }

@@ -110,6 +110,14 @@
                 healthBonus: 20,
                 manaBonus: 5,
                 description: 'Strong warriors with bonus health'
+            },
+            // Back from V13 and V14: small, quick and lucky. Lucky Break
+            // gives 15 percent more chance to dodge a blow.
+            halfling: {
+                name: 'Halfling',
+                healthBonus: 5,
+                manaBonus: 10,
+                description: 'Small, quick and lucky, and hard to hit'
             }
         };
 

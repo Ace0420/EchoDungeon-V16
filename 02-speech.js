@@ -429,12 +429,13 @@
         // RACE WORDS
         // Phones often mishear a short word like "orc", so each race also
         // answers to the words it tends to be heard as, and to a number.
-        // Returns 'human', 'elf', 'dwarf', 'orc', or null.
+        // Returns 'human', 'elf', 'dwarf', 'orc', 'halfling', or null.
         // ============================================================
 
         function findRace(text) {
             const t = ' ' + String(text || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ') + ' ';
             if (t.includes('human')) return 'human';
+            if (/half ?l[iy]ng|half ?lin|half link|half lane|halfing|hobbit|hobbits/.test(t)) return 'halfling';
             if (t.includes('dwarf') || / (dwarves|dwarfs|wharf|dorf) /.test(t)) return 'dwarf';
             if (/ (elf|elves|elk|self) /.test(t)) return 'elf';
             if (/ (orc|orcs|orc's|ork|orks|orca|orcas|orcish|org|or|ore|oar|oars|arc|ark|oak|work|fork|pork|ok|okay|oc|och|orch|arch|awk|auk|hawk|hork|york|orb) /.test(t)) return 'orc';
@@ -443,6 +444,7 @@
             if (/ (1|one|won|first) /.test(t)) return 'human';
             if (/ (2|two|to|too|second) /.test(t)) return 'elf';
             if (/ (3|three|tree|free|third) /.test(t)) return 'dwarf';
+            if (/ (5|five|fifth|fife|hive) /.test(t)) return 'halfling';
             return null;
         }
 
@@ -503,9 +505,9 @@
                     speakSequence([
                         'Male selected!',
                         'Now, what is your race?',
-                        'You can be a Human, Elf, Dwarf, or Orc.',
-                        'Humans are balanced. Elves have more mana. Dwarves have more health. Orcs are strong warriors.',
-                        'You can also say a number: one for Human, two for Elf, three for Dwarf, four for Orc.'
+                        'You can be a Human, Elf, Dwarf, Orc, or Halfling.',
+                        'Humans are balanced. Elves have more mana. Dwarves have more health. Orcs are strong warriors. Halflings are lucky and hard to hit.',
+                        'You can also say a number: one for Human, two for Elf, three for Dwarf, four for Orc, five for Halfling.'
                     ]);
                 } else if (cmd.includes('female')) {
                     game.player.gender = 'female';
@@ -514,9 +516,9 @@
                     speakSequence([
                         'Female selected!',
                         'Now, what is your race?',
-                        'You can be a Human, Elf, Dwarf, or Orc.',
-                        'Humans are balanced. Elves have more mana. Dwarves have more health. Orcs are strong warriors.',
-                        'You can also say a number: one for Human, two for Elf, three for Dwarf, four for Orc.'
+                        'You can be a Human, Elf, Dwarf, Orc, or Halfling.',
+                        'Humans are balanced. Elves have more mana. Dwarves have more health. Orcs are strong warriors. Halflings are lucky and hard to hit.',
+                        'You can also say a number: one for Human, two for Elf, three for Dwarf, four for Orc, five for Halfling.'
                     ]);
                 } else {
                     speak('Please say male, or female.');
@@ -526,7 +528,7 @@
             
             // Race selection
             if (game.needsRace) {
-                const raceOrder = ['human', 'elf', 'dwarf', 'orc'];
+                const raceOrder = ['human', 'elf', 'dwarf', 'orc', 'halfling'];
                 let race = null;
                 
                 // Answering yes or no to "Would you like to be ...?"

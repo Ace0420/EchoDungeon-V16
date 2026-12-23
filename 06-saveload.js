@@ -388,6 +388,7 @@
                 'Fountains and shrines are one-time use per floor. Use them wisely!',
                 'Defense reduces damage taken. Upgrade your armor!',
                 'Rogues can use lockpicks to find hidden treasures!',
+                'Halflings are lucky. Their Lucky Break makes them much harder to hit!',
                 'Every boss leaves a great chest behind. Say open chest after the fight!',
                 'Lucky Coin and Crystal of Experience boost gold and XP permanently!',
                 'Time Stop freezes enemies for 2 turns. Perfect for setting up combos!',
