@@ -785,8 +785,10 @@
                 'Merchant to trade. Buy item name to purchase.',
                 'In combat: Attack, Defend, Special, Cast spell, or Flee.',
                 'Save to save game. Load character name to load.',
-                'Say list saves to see characters.'
-            ]);
+                'Say list saves to hear your heroes. Say delete save and a name to erase one. I will ask first.',
+                'Say repeat to hear the last thing again.',
+                window.EchoHubLink ? 'Save first, then ' + EchoHubLink.helpLine().charAt(0).toLowerCase() + EchoHubLink.helpLine().slice(1) : ''
+            ].filter(Boolean));
         }
 
         // ============================================================

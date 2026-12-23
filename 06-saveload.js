@@ -136,7 +136,9 @@
             return String(text || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
         }
 
-        function savedHeroes() {
+        // A hero saved more than once is listed once, by the newest copy,
+        // which is the one that loads. savedHeroes(true) gives every copy.
+        function savedHeroes(everyCopy) {
             const heroes = [];
             const seen = {};
             try {
@@ -163,7 +165,8 @@
                 }
             } catch (e) {}
             heroes.sort((a, b) => b.timestamp - a.timestamp);   // newest first
-            return heroes;
+            if (everyCopy) return heroes;
+            return heroes.filter((h, i) => heroes.findIndex(o => o.plain === h.plain) === i);
         }
 
         // Finds the saved hero whose name was said, or null.
@@ -265,28 +268,31 @@
         // DELETE SAVE
         // ============================================================
         
+        // Asks first. processCommand hears the answer and calls deleteHero.
         function deleteSave(characterName) {
             if (!characterName) {
-                speak('Say delete save followed by character name.');
+                speak('Say delete save, then the hero\'s name. Say list saves to hear them.');
                 return;
             }
-            
+            // The whole name must match, so a near miss never picks the wrong hero.
+            const hero = savedHeroes().find(h => h.plain === plainName(characterName));
+            if (!hero) {
+                speak(`No saved hero named ${characterName}. Say list saves to hear them.`);
+                return;
+            }
+            game.confirmDelete = hero.name;
+            speak(`This erases ${hero.line} It cannot be undone. Say yes to erase, or no to keep ${hero.name}.`);
+        }
+
+        function deleteHero(name) {
             try {
-                const saveKey = `echoDungeon_char_${characterName.toLowerCase()}`;
-                
-                if (!localStorage.getItem(saveKey)) {
-                    speak(`No saved character named ${characterName}.`);
-                    return;
-                }
-                
-                localStorage.removeItem(saveKey);
-                
-                let charList = JSON.parse(localStorage.getItem('echoDungeon_characters') || '[]');
-                charList = charList.filter(c => c !== characterName.toLowerCase());
-                localStorage.setItem('echoDungeon_characters', JSON.stringify(charList));
-                
-                speak(`Character ${characterName} deleted. Farewell, brave hero.`);
-                
+                // Every copy goes, or an older one would bring the hero back.
+                const keys = savedHeroes(true).filter(h => h.plain === plainName(name)).map(h => h.key);
+                keys.forEach(k => localStorage.removeItem(k));
+                const gone = keys.map(k => k.replace('echoDungeon_char_', ''));
+                const charList = JSON.parse(localStorage.getItem('echoDungeon_characters') || '[]');
+                localStorage.setItem('echoDungeon_characters', JSON.stringify(charList.filter(c => !gone.includes(c))));
+                speak(`${name} is erased. Farewell, brave hero.`);
             } catch (e) {
                 speak('Error deleting save.');
             }

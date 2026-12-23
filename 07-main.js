@@ -103,6 +103,7 @@
         function handleClick() {
             if (!game.started) {
                 game.started = true;
+                lastLines = [];
                 micButton.classList.remove('start-button');
                 const heroes = savedHeroes();
                 if (heroes.length > 0) {
@@ -137,6 +138,31 @@
         // ============================================================
         
         document.addEventListener('DOMContentLoaded', () => {
+            // The shared hub link (10-hub-link.js): "hub" goes back to the
+            // Echo Hub, "donate" opens the donation page. It is wired in here,
+            // after every file has loaded, and checked before anything else.
+            // "Repeat" is heard here too, so both work at every point in the game.
+            const hub = window.EchoHubLink || null;
+            if (hub) {
+                hub.init({
+                    say: function (text) { speak(text); },
+                    isBusy: function () { return !!game.initialized; }
+                });
+            }
+            const gameProcessCommand = window.processCommand;
+            window.processCommand = function (command) {
+                if (/\b(repeat|say again|say that again|come again|what did you say)\b/i.test(command)) {
+                    repeatLastLines();
+                    return;
+                }
+                lastLines = [];
+                if (hub && hub.isCommand(command)) {
+                    hub.handleCommand(command);
+                    return;
+                }
+                return gameProcessCommand.apply(this, arguments);
+            };
+
             checkBrowserSupport();
             setTimeout(() => {
                 speak('Echo Dungeon V16, December 23 Halfling update, is ready. Tap the screen to begin.');
