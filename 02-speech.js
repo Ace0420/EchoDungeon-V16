@@ -122,6 +122,24 @@
             }
             
             const message = messages.shift();
+
+            // A sound in the list, like { sound: 'levelUp' }, plays in full
+            // before the next line is spoken, so the two never overlap.
+            if (message && typeof message === 'object' && message.sound) {
+                const next = function() { speakSequence(messages, callback); };
+                if (skippingStale) { next(); return; }
+                const token = speechToken;
+                playSound(message.sound, function() {
+                    if (token !== speechToken) {
+                        skippingStale = true;
+                        try { next(); } finally { skippingStale = false; }
+                    } else {
+                        next();
+                    }
+                });
+                return;
+            }
+
             speak(message, function() {
                 speakSequence(messages, callback);
             });
@@ -160,6 +178,58 @@
             } catch (e) {
                 // A missing chirp must never stop the game.
             }
+        }
+
+        // LEVEL UP TA-DAA
+        // A short brass-style fanfare: a quick "ta", then a held "daa"
+        // chord. Made in the browser like the chirp, no sound file needed.
+        // done() runs when it has finished, or at once if sound is off.
+        function playSound(kind, done) {
+            let length = 0;
+            try {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass && kind === 'levelUp') {
+                    if (!chirpContext) chirpContext = new AudioContextClass();
+                    if (chirpContext.state === 'suspended') chirpContext.resume();
+                    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+                    const ctx = chirpContext;
+                    const now = ctx.currentTime + 0.03;
+                    const master = ctx.createGain();
+                    master.gain.value = 0.32;
+                    const soften = ctx.createBiquadFilter();
+                    soften.type = 'lowpass';
+                    soften.frequency.value = 2600;
+                    soften.connect(master);
+                    master.connect(ctx.destination);
+                    // note(start, end, frequencies)
+                    const note = function(start, end, freqs) {
+                        freqs.forEach(function(f) {
+                            ['sawtooth', 'triangle'].forEach(function(type) {
+                                const osc = ctx.createOscillator();
+                                const vol = ctx.createGain();
+                                osc.type = type;
+                                osc.frequency.setValueAtTime(f, now + start);
+                                const peak = (type === 'sawtooth' ? 0.18 : 0.3) / freqs.length;
+                                vol.gain.setValueAtTime(0.0001, now + start);
+                                vol.gain.exponentialRampToValueAtTime(peak, now + start + 0.02);
+                                vol.gain.setValueAtTime(peak, now + end - 0.12);
+                                vol.gain.exponentialRampToValueAtTime(0.0001, now + end);
+                                osc.connect(vol);
+                                vol.connect(soften);
+                                osc.start(now + start);
+                                osc.stop(now + end + 0.02);
+                            });
+                        });
+                    };
+                    note(0, 0.14, [392.0, 523.25]);                        // ta  (G4 + C5)
+                    note(0.19, 1.05, [523.25, 659.25, 783.99, 1046.5]);   // daa (C major chord)
+                    length = 1150;
+                }
+            } catch (e) {
+                // A missing sound must never stop the game.
+                length = 0;
+            }
+            setTimeout(done, length);
         }
 
         // Every way listening can end is said out loud: a word that was

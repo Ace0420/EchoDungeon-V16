@@ -84,7 +84,9 @@
         // SAVE GAME SYSTEM - V14 Name-Based
         // ============================================================
         
-        function saveGame(saveName) {
+        // quiet: true for the game's own saves (new floor, level up), so
+        // "Game saved" does not talk over what the hero is hearing.
+        function saveGame(saveName, quiet) {
             if (!game.player.name) {
                 speak('You must create a character before saving.');
                 return;
@@ -117,7 +119,7 @@
                     localStorage.setItem('echoDungeon_characters', JSON.stringify(charList));
                 }
                 
-                speak(`Game saved! Character ${name} saved. Say load ${name} to continue later.`);
+                if (!quiet) speak(`Game saved! Character ${name} saved. Say load ${name} to continue later.`);
                 
             } catch (e) {
                 speak('Error saving game. Please try again.');
@@ -211,7 +213,11 @@
                 game.dungeon.size = saveData.dungeon.size;
                 game.dungeon.currentLevel = saveData.dungeon.currentLevel;
                 game.dungeon.hasSecretRoom = saveData.dungeon.hasSecretRoom;
-                game.currentRoom = saveData.currentRoom;
+                // Stand in the floor's own room, not a loose copy of it, so a
+                // beaten boss or an opened chest stays that way on the floor.
+                settleFloorLayout();
+                const pos = game.player.position || { x: 6, y: 6 };
+                game.currentRoom = game.dungeon.grid[`${pos.x},${pos.y}`] || saveData.currentRoom;
                 game.phase = 'exploration';
                 game.started = true;
                 game.initialized = true;
@@ -366,6 +372,7 @@
         function giveHint() {
             const hints = [
                 'The boss is always at position 11, 11. Plan your route!',
+                'The only stairs down are at 11, 10, right next to the boss. They stay sealed until the boss is beaten.',
                 'Enemies get stronger the farther you are from the center.',
                 'Buy Rings of Regeneration! Stack them for massive healing!',
                 'Elixir of Immortality will save you once. Drink it before tough fights!',
@@ -380,14 +387,14 @@
                 'Fountains and shrines are one-time use per floor. Use them wisely!',
                 'Defense reduces damage taken. Upgrade your armor!',
                 'Rogues can use lockpicks to find hidden treasures!',
-                'Boss fights drop huge rewards. Be prepared!',
+                'Every boss leaves a great chest behind. Say open chest after the fight!',
                 'Lucky Coin and Crystal of Experience boost gold and XP permanently!',
                 'Time Stop freezes enemies for 2 turns. Perfect for setting up combos!',
                 'Death Mark makes enemies take 50% more damage!',
                 'Shadowmeld makes your next attack deal double damage!',
                 'Level up fully restores health and mana!',
                 'Flee from fights you cannot win. Bosses cannot be fled from!',
-                'Stairs take you deeper. Enemies scale with each floor!',
+                'Stairs take you deeper, but only after the boss falls. Enemies scale with each floor!',
                 'Your starting position is always 6, 6. The center!',
                 'Say status to check your stats quickly!'
             ];
@@ -428,7 +435,7 @@
         function dungeonComplete() {
             speakSequence([
                 'Congratulations! You cleared this floor!',
-                'Find the stairs to descend deeper!',
+                'The stairs one room north of the boss are open now!',
                 'Enemies grow stronger on each floor!',
                 'Make sure to visit merchants for better gear!'
             ]);

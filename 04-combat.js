@@ -643,28 +643,26 @@
             
             const messages = [
                 `Victory! ${enemy.name} is defeated!`,
-                `You gained ${enemy.exp} experience!`,
                 `You found ${goldGained} gold!`
             ];
             
             if (isBoss) {
                 messages.push('You defeated the boss!');
-                messages.push('Legendary treasure awaits!');
-                game.player.inventory.push('Supreme Health Potion');
-                game.player.inventory.push('Supreme Mana Potion');
-                game.player.gold += 500;
-                messages.push('You found Supreme potions and 500 bonus gold!');
-                const book = pickAbilityBook();
-                if (book) {
-                    game.player.inventory.push(book);
-                    messages.push(`The boss also dropped the ${book}! Say read book to learn it.`);
-                }
+                messages.push('With a deep rumble, the seal on the stairs breaks. The stairs down are open, one room north of here.');
             }
             
             speakSequence(messages, () => {
-                gainExperience(enemy.exp);
                 game.combat = null;
-                game.currentRoom.type = 'empty';
+                if (isBoss) {
+                    // The boss leaves a great chest where it fell.
+                    game.currentRoom.type = 'treasure';
+                    game.currentRoom.content = 'boss_chest';
+                    game.currentRoom.looted = false;
+                    gainExperience(enemy.exp, () => speak('The boss left a great chest behind. Say open chest to claim its treasure.'));
+                } else {
+                    game.currentRoom.type = 'empty';
+                    gainExperience(enemy.exp);
+                }
             });
         }
 

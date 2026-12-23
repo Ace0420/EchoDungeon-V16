@@ -14,6 +14,41 @@
         let roomVisits = {};
         let briefHintGiven = false;
 
+        // The floor boss waits in the far south east corner, and the only
+        // stairs down are in the room just north of it. The stairs stay
+        // sealed until the boss is beaten, so every floor's boss is a must.
+        // (Older versions kept the stairs here too.)
+        function bossRoomKey() {
+            return `${game.dungeon.size - 1},${game.dungeon.size - 1}`;
+        }
+        function stairsRoomKey() {
+            return `${game.dungeon.size - 1},${game.dungeon.size - 2}`;
+        }
+        function floorBossDefeated() {
+            const bossRoom = game.dungeon.grid[bossRoomKey()];
+            return !bossRoom || bossRoom.type !== 'boss';
+        }
+
+        // Puts a loaded floor in the same shape as a new one. Saves made
+        // before December 23 could have stairs anywhere, or none at all.
+        // Those floors get the stairs next to the boss, and any other
+        // stairs become plain rooms. Nothing else on the floor changes.
+        function settleFloorLayout() {
+            const grid = game.dungeon.grid;
+            if (!grid) return;
+            const stairsKey = stairsRoomKey();
+            for (const key in grid) {
+                const room = grid[key];
+                if (key !== stairsKey && room && room.type === 'special' && room.content === 'stairs') {
+                    grid[key] = { type: 'empty', visited: room.visited };
+                }
+            }
+            const here = grid[stairsKey];
+            if (!here || here.type !== 'special' || here.content !== 'stairs') {
+                grid[stairsKey] = { type: 'special', content: 'stairs', visited: !!(here && here.visited), used: false };
+            }
+        }
+
         function generateDungeon() {
             roomVisits = {};
             game.dungeon.grid = {};
@@ -35,11 +70,22 @@
                     }
                     
                     // Boss room
-                    if (x === 11 && y === 11) {
+                    if (key === bossRoomKey()) {
                         game.dungeon.grid[key] = {
                             type: 'boss',
                             content: 'lichKing',
                             visited: false
+                        };
+                        continue;
+                    }
+
+                    // The only stairs down, right next to the boss
+                    if (key === stairsRoomKey()) {
+                        game.dungeon.grid[key] = {
+                            type: 'special',
+                            content: 'stairs',
+                            visited: false,
+                            used: false
                         };
                         continue;
                     }
@@ -64,7 +110,7 @@
                             looted: false
                         };
                     } else {
-                        const specialTypes = ['fountain', 'shrine', 'merchant', 'stairs'];
+                        const specialTypes = ['fountain', 'shrine', 'merchant'];
                         game.dungeon.grid[key] = {
                             type: 'special',
                             content: specialTypes[Math.floor(Math.random() * specialTypes.length)],
@@ -136,13 +182,14 @@
         function briefRoomLine(room) {
             if (room.type === 'treasure') {
                 if (room.content === 'welcome_chest') return room.looted ? 'The dungeon entrance.' : '';
+                if (room.content === 'boss_chest') return room.looted ? 'The quiet boss chamber. The stairs are one room north.' : 'The boss chamber. Its great chest waits. Say open chest.';
                 return room.looted ? 'Empty chest room.' : 'Chest room. Say open chest.';
             }
             if (room.type === 'special') {
                 if (room.content === 'fountain') return room.used ? 'Dried fountain.' : 'Fountain room. Say drink fountain.';
                 if (room.content === 'shrine') return room.used ? 'Silent shrine.' : 'Shrine room. Say use shrine.';
                 if (room.content === 'merchant') return 'The merchant. Say merchant to trade.';
-                if (room.content === 'stairs') return 'The stairs down. Say use stairs.';
+                if (room.content === 'stairs') return floorBossDefeated() ? 'The stairs down. Say use stairs.' : 'The sealed stairs. The boss is one room south.';
                 return '';
             }
             if (room.type === 'combat' || room.type === 'boss') return '';
@@ -175,6 +222,12 @@
             } else if (room.type === 'treasure') {
                 if (room.content === 'welcome_chest') {
                     speak('You are at the dungeon entrance. A shiny welcome chest sits before you! Say open chest to claim your starting gift.');
+                } else if (room.content === 'boss_chest') {
+                    if (room.looted) {
+                        speak('The boss chamber is quiet now. You already emptied the great chest. The stairs down are one room north.');
+                    } else {
+                        speak('The boss lies defeated. Its great chest waits here for you. Say open chest to claim the treasure.');
+                    }
                 } else if (room.looted) {
                     speak('This room has an empty chest. You already took the treasure.');
                 } else {
@@ -196,7 +249,11 @@
                 } else if (room.content === 'merchant') {
                     speak('A friendly merchant greets you! Say merchant to browse their wares.');
                 } else if (room.content === 'stairs') {
-                    speak('You find a descending staircase! It leads deeper into the dungeon. Say use stairs to descend to the next floor.');
+                    if (floorBossDefeated()) {
+                        speak('You find a descending staircase! The boss is beaten, so the way is open. Say use stairs to descend to the next floor.');
+                    } else {
+                        speak('You find a descending staircase, but a dark power seals it shut. The floor boss guards it from the next room, one step south. Beat the boss to open the stairs.');
+                    }
                 }
             } else {
                 speak('The room is empty now.');
@@ -246,6 +303,64 @@
             return `Book of ${ability.name}`;
         }
 
+        // The best gear for this hero's class that this floor allows,
+        // picked from the top few they are not already carrying or wearing.
+        function pickBossGear(floor) {
+            const cls = game.player.class;
+            const fits = item => (!item.class || item.class === cls) && (!item.minLevel || item.minLevel <= floor);
+            const owned = new Set(game.player.inventory.filter(i => typeof i === 'string'));
+            for (const slot of ['weapon', 'armor', 'shield', 'helmet', 'gloves', 'boots']) {
+                if (game.player[slot]) owned.add(game.player[slot]);
+            }
+            const lists = [equipment.weapons, equipment.armor, equipment.helmets, equipment.gloves, equipment.boots];
+            if (cls === 'warrior') lists.push(equipment.shields);
+            const pool = [].concat(...lists).filter(fits).filter(i => !owned.has(i.name));
+            if (pool.length === 0) return null;
+            pool.sort((a, b) => b.value - a.value);
+            const top = pool.slice(0, 4);
+            return top[Math.floor(Math.random() * top.length)];
+        }
+
+        // What the boss leaves behind: far better than an ordinary chest.
+        function fillBossChest(floor, loot) {
+            const gold = 300 + 200 * floor;
+            game.player.gold += gold;
+            loot.push(`${gold} gold`);
+
+            const potions = floor >= 20
+                ? ['Ultimate Health Potion', 'Ultimate Mana Potion']
+                : ['Supreme Health Potion', 'Supreme Mana Potion'];
+            for (const potion of potions) {
+                game.player.inventory.push(potion);
+                loot.push(potion);
+            }
+
+            const gear = pickBossGear(floor);
+            if (gear) {
+                game.player.inventory.push(gear.name);
+                loot.push(gear.name);
+            }
+
+            const gem = treasures[Math.floor(Math.random() * treasures.length)];
+            game.player.inventory.push(gem.name);
+            loot.push(gem.name);
+
+            if (Math.random() < 0.5) {
+                const availableRings = rings.filter(r => !r.minLevel || game.player.level >= r.minLevel);
+                if (availableRings.length > 0) {
+                    const ring = availableRings[Math.floor(Math.random() * availableRings.length)];
+                    game.player.inventory.push(ring.name);
+                    loot.push(ring.name);
+                }
+            }
+
+            const book = pickAbilityBook();
+            if (book) {
+                game.player.inventory.push(book);
+                loot.push(`${book}. Say read book to learn it`);
+            }
+        }
+
         function openChest() {
             const room = game.currentRoom;
             
@@ -281,6 +396,11 @@
             // Regular chest - scales with floor
             const floor = game.dungeon.currentLevel;
             const loot = [];
+            const bossChest = room.content === 'boss_chest';
+
+            if (bossChest) {
+                fillBossChest(floor, loot);
+            } else {
             
             // Gold
             const gold = Math.floor((20 + Math.random() * 30) * floor);
@@ -354,6 +474,7 @@
                 game.player.inventory.push(treasure.name);
                 loot.push(treasure.name);
             }
+            }   // end of the regular chest
             
             // A picked lock opens the chest more carefully, so it gives more.
             const pickedLock = game.lockpickBonus === true;
@@ -377,7 +498,8 @@
             
             // Ability book chance, for every class, on every floor.
             // 15% from a chest, 40% from a chest whose lock was picked.
-            if (Math.random() < (pickedLock ? 0.4 : 0.15)) {
+            // The boss chest always has one already, when there is one to find.
+            if (!bossChest && Math.random() < (pickedLock ? 0.4 : 0.15)) {
                 const book = pickAbilityBook();
                 if (book) {
                     game.player.inventory.push(book);
@@ -386,7 +508,7 @@
             }
             
             // Announce loot
-            const messages = [pickedLock ? 'You expertly pick the lock and find a hidden compartment!' : 'You open the chest!'];
+            const messages = [pickedLock ? 'You expertly pick the lock and find a hidden compartment!' : (bossChest ? 'You open the great chest of the floor boss!' : 'You open the chest!')];
             for (let item of loot) {
                 messages.push(`You found ${item}!`);
             }
@@ -478,7 +600,12 @@
             const room = game.currentRoom;
             
             if (room.type !== 'special' || room.content !== 'stairs') {
-                speak('There are no stairs here.');
+                speak(`There are no stairs here. The only stairs down are in the far south east, at ${stairsRoomKey().replace(',', ', ')}, one room north of the boss.`);
+                return;
+            }
+
+            if (!floorBossDefeated()) {
+                speak('The stairs are sealed. A dark power holds them shut while the floor boss lives. The boss is one room south of here, in the far south east corner. Beat it and the stairs will open.');
                 return;
             }
             
@@ -492,7 +619,7 @@
             ], () => describeRoom());
             
             generateDungeon();
-            saveGame();
+            saveGame(null, true);   // quietly, so it does not cut off the lines above
         }
 
         // ============================================================
@@ -638,38 +765,54 @@
         // LEVELING - Simple V10.5 style
         // ============================================================
         
-        function gainExperience(amount) {
+        // then: optional, runs once everything here has been said.
+        function gainExperience(amount, then) {
             const hasExpBonus = game.player.specialItems.some(i => i === 'Crystal of Experience');
             const finalAmount = hasExpBonus ? amount * 2 : amount;
             
             game.player.experience += finalAmount;
-            speak(`You gained ${finalAmount} experience!`);
+            const expLine = `You gained ${finalAmount} experience!`;
             
+            let levels = 0;
             while (game.player.experience >= game.player.experienceToNext) {
-                levelUp();
+                game.player.experience -= game.player.experienceToNext;
+                game.player.experienceToNext = Math.floor(game.player.experienceToNext * 1.5);
+                levels++;
+            }
+
+            if (levels > 0) {
+                levelUp(levels, expLine, then);
+            } else {
+                speak(expLine, then);
             }
         }
 
-        function levelUp() {
-            game.player.level++;
-            game.player.experience -= game.player.experienceToNext;
-            game.player.experienceToNext = Math.floor(game.player.experienceToNext * 1.5);
-            
-            game.player.maxHealth += 10;
+        // One announcement for however many levels were gained at once:
+        // the experience line, the ta-daa, then the new numbers.
+        function levelUp(levels, expLine, then) {
+            levels = levels || 1;
+            game.player.level += levels;
+            game.player.maxHealth += 10 * levels;
             game.player.health = game.player.maxHealth;
-            game.player.maxMana += 5;
+            game.player.maxMana += 5 * levels;
             game.player.mana = game.player.maxMana;
-            game.player.baseAttack += 3;
+            game.player.baseAttack += 3 * levels;
             
-            speakSequence([
-                `Level up! You are now level ${game.player.level}!`,
+            const messages = [];
+            if (expLine) messages.push(expLine);
+            messages.push({ sound: 'levelUp' });
+            messages.push(levels > 1
+                ? `Level up! You gained ${levels} levels and are now level ${game.player.level}!`
+                : `Level up! You are now level ${game.player.level}!`);
+            messages.push(
                 `Maximum health increased to ${game.player.maxHealth}!`,
                 `Maximum mana increased to ${game.player.maxMana}!`,
                 `Attack power increased to ${game.player.baseAttack}!`,
                 'Health and mana fully restored!'
-            ]);
+            );
+            speakSequence(messages, then);
             
-            saveGame();
+            saveGame(null, true);   // quietly, so "Game saved" does not cut off the level up
         }
 
         // ============================================================
