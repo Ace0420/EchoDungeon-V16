@@ -690,7 +690,10 @@
         }
 
         function processPotionCommand(cmd) {
-            if (cmd.includes('health')) {
+            const battlePotion = BATTLE_POTIONS.find(p => p.heard.test(cmd));
+            if (battlePotion) {
+                drinkBattlePotion(battlePotion);
+            } else if (cmd.includes('health')) {
                 usePotion('health');
             } else if (cmd.includes('mana')) {
                 usePotion('mana');
@@ -793,7 +796,8 @@
         // then: optional, runs once everything here has been said.
         function gainExperience(amount, then) {
             const hasExpBonus = game.player.specialItems.some(i => i === 'Crystal of Experience');
-            const finalAmount = hasExpBonus ? amount * 2 : amount;
+            let finalAmount = hasExpBonus ? amount * 2 : amount;
+            if (ownsCharm('Charm of Fortune')) finalAmount *= 2;
             
             game.player.experience += finalAmount;
             const expLine = `You gained ${finalAmount} experience!`;

@@ -186,6 +186,28 @@
                 return;
             }
 
+            // HASTE, STONE SKIN, LUCKY STRIKES, ARCANE MASTERY - Drink for 3 battle buff
+            const battlePotion = BATTLE_POTIONS.find(p => p.name === itemToBuy.name);
+            if (battlePotion) {
+                startPotion(battlePotion, ` Gold remaining: ${game.player.gold}.`);
+                return;
+            }
+
+            // CHARM OF FORTUNE and RING OF SPELL STORING - Permanent special items
+            if (itemToBuy.name === 'Charm of Fortune' || itemToBuy.name === 'Ring of Spell Storing') {
+                if (ownsCharm(itemToBuy.name)) {
+                    game.player.gold += itemToBuy.price;
+                    speak(`You already have the ${itemToBuy.name}. A second one would do nothing, so you keep your gold.`);
+                    return;
+                }
+                game.player.specialItems.push(itemToBuy.name);
+                const does = itemToBuy.name === 'Charm of Fortune'
+                    ? 'You now gain double gold from battles and double experience!'
+                    : 'All your spells and skills now cost 25% less mana!';
+                speak(`You bought the ${itemToBuy.name}! ${does} Gold remaining: ${game.player.gold}.`);
+                return;
+            }
+
             // ELIXIR OF CLARITY - Drink for 3 battle buff
             if (itemToBuy.name === 'Elixir of Clarity') {
                 game.player.activeEffects.push({ type: 'clarity', duration: 3 });

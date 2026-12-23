@@ -44,7 +44,10 @@
         function skillPower() {
             const s = heroStats();
             const stat = game.player.class === 'mage' ? s.wis : game.player.class === 'rogue' ? s.dex : s.str;
-            return 1 + stat * 0.02;
+            let power = 1 + stat * 0.02;
+            if (hasPotion('arcanemaster')) power *= 2;
+            if (hasPotion('lucky')) power *= 2;
+            return power;
         }
 
         // Halflings' Lucky Break adds 15 percent, up to 40 percent in all.
@@ -234,6 +237,71 @@
         }
 
         // ============================================================
+        // POTIONS THAT LAST 3 BATTLES
+        // Counted down in combatVictory, once per battle won.
+        // To add one, add a line here and use hasPotion where it matters.
+        // ============================================================
+
+        const BATTLE_POTIONS = [
+            { name: 'Elixir of Haste', type: 'haste', heard: /\bhaste\b/, does: 'You attack twice per turn', ends: 'Your haste wears off.' },
+            { name: 'Potion of Stone Skin', type: 'stoneskin', heard: /\bstone ?skin\b/, does: 'You take half damage', ends: 'Your stone skin wears off.' },
+            { name: 'Elixir of Lucky Strikes', type: 'lucky', heard: /\blucky\b/, does: 'Every hit is critical', ends: 'Your lucky strikes wear off.' },
+            { name: 'Potion of Arcane Mastery', type: 'arcanemaster', heard: /\barcane mastery\b/, does: 'Your spells and skills deal double damage', ends: 'Your arcane mastery wears off.' }
+        ];
+
+        function hasPotion(type) {
+            return game.player.activeEffects.some(e => e.type === type && e.duration > 0);
+        }
+
+        // Drinking another while one still works adds 3 more battles.
+        function startPotion(potion, ending) {
+            let effect = game.player.activeEffects.find(e => e.type === potion.type);
+            if (!effect) {
+                effect = { type: potion.type, duration: 0 };
+                game.player.activeEffects.push(effect);
+            }
+            effect.duration += 3;
+            speak(`You drink the ${potion.name}! ${potion.does} for the next ${effect.duration} battles!${ending || ''}`);
+        }
+
+        // The merchant used to put these in the bag, where they did
+        // nothing. Heroes who already bought one can still drink it.
+        function drinkBattlePotion(potion) {
+            const index = game.player.inventory.indexOf(potion.name);
+            if (index === -1) {
+                speak(`You do not have ${aName(potion.name)}. Merchants sell them.`);
+                return;
+            }
+            game.player.inventory.splice(index, 1);
+            startPotion(potion);
+        }
+
+        // Uses up one battle, and returns the lines for any that ended.
+        function countDownPotions() {
+            const lines = [];
+            for (const potion of BATTLE_POTIONS) {
+                const effect = game.player.activeEffects.find(e => e.type === potion.type);
+                if (!effect) continue;
+                effect.duration--;
+                if (effect.duration <= 0) {
+                    game.player.activeEffects = game.player.activeEffects.filter(e => e !== effect);
+                    lines.push(potion.ends);
+                }
+            }
+            return lines;
+        }
+
+        // Charm of Fortune and Ring of Spell Storing always work once owned.
+        // Older heroes may still have one in the bag, so that counts too.
+        function ownsCharm(name) {
+            return game.player.specialItems.includes(name) || game.player.inventory.includes(name);
+        }
+
+        function manaCostOf(cost) {
+            return ownsCharm('Ring of Spell Storing') ? Math.floor(cost * 0.75) : cost;
+        }
+
+        // ============================================================
         // PLAYER ATTACK
         // ============================================================
         
@@ -264,6 +332,7 @@
 
         function playerAttack() {
             let damage = heroAttack();
+            const shadowed = game.combat.playerShadowmelded;
             
             // Shadowmeld bonus
             if (game.combat.playerShadowmelded) {
@@ -287,12 +356,23 @@
                 }
             }
             
-            game.combat.enemy.health -= damage;
+            // Elixir of Lucky Strikes
+            const lucky = hasPotion('lucky');
+            if (lucky) damage *= 2;
             
-            speakSequence([
-                `You attack for ${damage} damage!`,
-                `Enemy has ${Math.max(0, game.combat.enemy.health)} health left.`
-            ], () => {
+            game.combat.enemy.health -= damage;
+            const messages = [`${lucky ? 'Critical hit! ' : ''}You attack for ${damage} damage!`];
+            
+            // Elixir of Haste: a second blow, if the enemy is still standing.
+            // Shadowmeld only doubles the first one.
+            if (hasPotion('haste') && game.combat.enemy.health > 0) {
+                const second = shadowed ? Math.floor(damage / 2) : damage;
+                game.combat.enemy.health -= second;
+                messages.push(`Haste! You attack again for ${second} damage!`);
+            }
+            messages.push(`Enemy has ${Math.max(0, game.combat.enemy.health)} health left.`);
+            
+            speakSequence(messages, () => {
                 if (game.combat.enemy.health <= 0) {
                     setTimeout(() => targetDefeated(), 1000);
                 } else {
@@ -320,12 +400,13 @@
             const classData = classes[game.player.class];
             const special = classData.special;
             
-            if (game.player.mana < special.cost) {
-                speak(`Not enough mana! ${special.name} costs ${special.cost}. You have ${game.player.mana}.`);
+            const manaCost = manaCostOf(special.cost);
+            if (game.player.mana < manaCost) {
+                speak(`Not enough mana! ${special.name} costs ${manaCost}. You have ${game.player.mana}.`);
                 return;
             }
             
-            game.player.mana -= special.cost;
+            game.player.mana -= manaCost;
             
             let damage = Math.floor((special.damage + (game.player.level - 1) * 5) * skillPower());
             if (game.combat.enemy.marked) damage = Math.floor(damage * 1.5);
@@ -373,7 +454,7 @@
             }
             
             // Apply Elixir of Clarity
-            let manaCost = abilityData.cost;
+            let manaCost = manaCostOf(abilityData.cost);
             const hasClarity = game.player.activeEffects.some(e => e.type === 'clarity' && e.duration > 0);
             if (hasClarity) {
                 manaCost = Math.floor(manaCost * 0.5);
@@ -561,7 +642,7 @@
             baseDamage += (game.player.level - 1) * 5;
             baseDamage += heroStats().str;
             
-            const totalDamage = baseDamage * 3;
+            const totalDamage = baseDamage * 3 * (hasPotion('lucky') ? 2 : 1);
             game.combat.enemy.health -= totalDamage;
             
             speakSequence([
@@ -692,6 +773,7 @@
                 
                 // Apply defense
                 damage = Math.max(1, damage - game.player.defense);
+                if (hasPotion('stoneskin')) damage = Math.max(1, Math.floor(damage * 0.5));
                 game.player.health -= damage;
                 hits++;
                 messages.push(`${enemy.name} attacks for ${damage} damage!`);
@@ -764,12 +846,16 @@
             const hasGoldBonus = game.player.specialItems.some(i => i === "Merchant's Lucky Coin");
             if (hasGoldBonus) goldGained = Math.floor(goldGained * 1.5);
             
+            if (ownsCharm('Charm of Fortune')) goldGained *= 2;
+            
             game.player.gold += goldGained;
             
             const messages = [
                 game.combat.isGroup ? `Victory! The ${enemy.name} falls, and the whole group is beaten!` : `Victory! ${enemy.name} is defeated!`,
                 `You found ${goldGained} gold!`
             ];
+            
+            messages.push(...countDownPotions());
             
             if (isBoss) {
                 messages.push('You defeated the boss!');
