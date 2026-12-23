@@ -179,14 +179,7 @@
                 return;
             }
 
-            // POTION OF GIANT STRENGTH - Drink for 3 battle buff
-            if (itemToBuy.name === 'Potion of Giant Strength') {
-                game.player.activeEffects.push({ type: 'strength', duration: 3 });
-                speak(`You drink the Potion of Giant Strength! Your attack damage is doubled for the next 3 battles! Gold remaining: ${game.player.gold}.`);
-                return;
-            }
-
-            // HASTE, STONE SKIN, LUCKY STRIKES, ARCANE MASTERY - Drink for 3 battle buff
+            // POTIONS THAT LAST 3 BATTLES - Drink for the buff (listed in 04-combat.js)
             const battlePotion = BATTLE_POTIONS.find(p => p.name === itemToBuy.name);
             if (battlePotion) {
                 startPotion(battlePotion, ` Gold remaining: ${game.player.gold}.`);
@@ -205,13 +198,6 @@
                     ? 'You now gain double gold from battles and double experience!'
                     : 'All your spells and skills now cost 25% less mana!';
                 speak(`You bought the ${itemToBuy.name}! ${does} Gold remaining: ${game.player.gold}.`);
-                return;
-            }
-
-            // ELIXIR OF CLARITY - Drink for 3 battle buff
-            if (itemToBuy.name === 'Elixir of Clarity') {
-                game.player.activeEffects.push({ type: 'clarity', duration: 3 });
-                speak(`You drink the Elixir of Clarity! All spell costs are reduced by 50% for the next 3 battles! Gold remaining: ${game.player.gold}.`);
                 return;
             }
 

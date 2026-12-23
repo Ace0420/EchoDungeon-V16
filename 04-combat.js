@@ -243,6 +243,8 @@
         // ============================================================
 
         const BATTLE_POTIONS = [
+            { name: 'Potion of Giant Strength', type: 'strength', heard: /\bgiant strength\b/, does: 'Your attack damage is doubled', ends: 'Your giant strength wears off.' },
+            { name: 'Elixir of Clarity', type: 'clarity', heard: /\bclarity\b/, does: 'All spell costs are cut in half', ends: 'Your clarity wears off.' },
             { name: 'Elixir of Haste', type: 'haste', heard: /\bhaste\b/, does: 'You attack twice per turn', ends: 'Your haste wears off.' },
             { name: 'Potion of Stone Skin', type: 'stoneskin', heard: /\bstone ?skin\b/, does: 'You take half damage', ends: 'Your stone skin wears off.' },
             { name: 'Elixir of Lucky Strikes', type: 'lucky', heard: /\blucky\b/, does: 'Every hit is critical', ends: 'Your lucky strikes wear off.' },
@@ -346,15 +348,7 @@
             }
             
             // Giant Strength effect
-            const hasGiantStrength = game.player.activeEffects.some(e => e.type === 'strength' && e.duration > 0);
-            if (hasGiantStrength) {
-                damage *= 2;
-                const effect = game.player.activeEffects.find(e => e.type === 'strength');
-                effect.duration--;
-                if (effect.duration <= 0) {
-                    game.player.activeEffects = game.player.activeEffects.filter(e => e.type !== 'strength');
-                }
-            }
+            if (hasPotion('strength')) damage *= 2;
             
             // Elixir of Lucky Strikes
             const lucky = hasPotion('lucky');
@@ -455,8 +449,7 @@
             
             // Apply Elixir of Clarity
             let manaCost = manaCostOf(abilityData.cost);
-            const hasClarity = game.player.activeEffects.some(e => e.type === 'clarity' && e.duration > 0);
-            if (hasClarity) {
+            if (hasPotion('clarity')) {
                 manaCost = Math.floor(manaCost * 0.5);
             }
             
@@ -466,15 +459,6 @@
             }
             
             game.player.mana -= manaCost;
-            
-            // Decrement clarity if used
-            if (hasClarity) {
-                const effect = game.player.activeEffects.find(e => e.type === 'clarity');
-                effect.duration--;
-                if (effect.duration <= 0) {
-                    game.player.activeEffects = game.player.activeEffects.filter(e => e.type !== 'clarity');
-                }
-            }
             
             // Handle different ability types
             if (abilityData.type === 'damage') {
