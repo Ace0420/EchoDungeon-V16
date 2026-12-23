@@ -157,7 +157,7 @@
                         key: key,
                         name: data.player.name,
                         plain: plainName(data.player.name),
-                        line: `${data.player.name}, level ${data.player.level} ${data.player.race} ${data.player.class}, floor ${(data.dungeon && data.dungeon.currentLevel) || 1}.`,
+                        line: `${data.player.name}, level ${data.player.level} ${data.player.race} ${heroTitle(data.player)}, floor ${(data.dungeon && data.dungeon.currentLevel) || 1}.`,
                         timestamp: data.timestamp || 0
                     });
                 }
@@ -234,7 +234,7 @@
                 
                 speakSequence([
                     `Welcome back, ${game.player.name}!`,
-                    `Level ${game.player.level} ${game.player.race} ${game.player.class}.`,
+                    `Level ${game.player.level} ${game.player.race} ${heroTitle()}.`,
                     `Floor ${game.dungeon.currentLevel}.`,
                     `Health: ${game.player.health} of ${game.player.maxHealth}. Mana: ${game.player.mana} of ${game.player.maxMana}.`,
                     'Say look around or help for commands.'

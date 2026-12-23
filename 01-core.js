@@ -117,6 +117,15 @@
         // GENDERS
         // ============================================================
         
+        // What the game calls the hero's class out loud. A female mage is
+        // welcomed as a Sorceress. She is still a mage underneath, so her
+        // spells, gear and saves are exactly the same.
+        function heroTitle(p) {
+            p = p || game.player;
+            if (p.class === 'mage' && p.gender === 'female') return 'sorceress';
+            return p.class;
+        }
+
         const genders = {
             male: {
                 name: 'Male',

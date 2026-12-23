@@ -575,7 +575,7 @@
                 } else if (cmd.includes('mage') || cmd.includes('wizard')) {
                     game.player.class = 'mage';
                     game.needsClass = false;
-                    speak('Wonderful! What is your name, wise mage?');
+                    speak(`Wonderful! What is your name, wise ${heroTitle()}?`);
                 } else if (cmd.includes('rogue') || cmd.includes('thief')) {
                     game.player.class = 'rogue';
                     game.needsClass = false;
@@ -768,7 +768,7 @@
             
             // Welcome
             speakSequence([
-                `Excellent! ${game.player.name} the ${game.player.race} ${game.player.class} is ready for adventure!`,
+                `Excellent! ${game.player.name} the ${game.player.race} ${heroTitle()} is ready for adventure!`,
                 `You start with ${game.player.health} health, ${game.player.mana} mana, and ${game.player.gold} gold.`,
                 `You are equipped with ${game.player.weapon}.`,
                 `You stand at the entrance of the dungeon. A welcome chest awaits you!`,

@@ -744,7 +744,7 @@
         
         function characterStatus() {
             const messages = [
-                `${game.player.name}, level ${game.player.level} ${game.player.race} ${game.player.class}.`,
+                `${game.player.name}, level ${game.player.level} ${game.player.race} ${heroTitle()}.`,
                 `Health: ${game.player.health} of ${game.player.maxHealth}.`,
                 `Mana: ${game.player.mana} of ${game.player.maxMana}.`,
                 `Gold: ${game.player.gold}.`,

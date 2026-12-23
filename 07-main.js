@@ -139,7 +139,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             checkBrowserSupport();
             setTimeout(() => {
-                speak('Echo Dungeon V16, December 23 evening update, is ready. Tap the screen to begin.');
+                speak('Echo Dungeon V16, December 23 night update, is ready. Tap the screen to begin.');
             }, 1000);
         });
 
