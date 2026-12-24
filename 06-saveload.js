@@ -210,6 +210,7 @@
                 const saveData = JSON.parse(saveDataString);
                 
                 // Restore game state
+                delete game.player.gearBonus;   // never carry over another hero's
                 Object.assign(game.player, saveData.player);
                 game.dungeon.grid = saveData.dungeon.grid;
                 roomVisits = {};   // visit counts are not saved; start fresh
@@ -232,8 +233,9 @@
                 game.merchantOpen = false;
                 if (typeof micButton !== 'undefined') micButton.classList.remove('start-button');
                 
-                // Recalculate defense
+                // Recalculate defense, mana and health from gear
                 updateDefense();
+                updateGearBonus();
                 
                 speakSequence([
                     `Welcome back, ${game.player.name}!`,

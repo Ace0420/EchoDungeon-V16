@@ -798,8 +798,10 @@
             // Add class special
             game.player.learnedAbilities.push(classData.special.name);
             
-            // Calculate defense
+            // Calculate defense, and add what the starting gear gives
             updateDefense();
+            game.player.gearBonus = { mana: 0, health: 0 };
+            updateGearBonus();
             
             // Initialize
             game.initialized = true;
@@ -819,6 +821,38 @@
             ], () => {
                 describeRoom();
             });
+        }
+
+        // Mana and health from worn gear. The hero remembers how much is
+        // already counted, so putting gear on or changing it always adds
+        // or takes away the right amount. Found and bought gear both count.
+        const GEAR_PLACES = ['weapon', 'armor', 'shield', 'helmet', 'gloves', 'boots', 'leftBracelet', 'rightBracelet'];
+
+        function wornGearGives(places) {
+            const total = { mana: 0, health: 0 };
+            for (const place of places) {
+                const gear = game.player[place] && gearInfo(game.player[place]);
+                if (!gear) continue;
+                total.mana += gear.data.mana || 0;
+                total.health += gear.data.health || 0;
+            }
+            return total;
+        }
+
+        function updateGearBonus() {
+            const p = game.player;
+            // A hero saved before this was added: only bought headgear, gloves,
+            // boots and bracelets had been counted.
+            const counted = p.gearBonus || wornGearGives(['helmet', 'gloves', 'boots', 'leftBracelet', 'rightBracelet']
+                .filter(place => merchantItems.some(i => i.name === p[place])));
+            const now = wornGearGives(GEAR_PLACES);
+            const mana = now.mana - counted.mana;
+            const health = now.health - counted.health;
+            p.maxMana += mana;
+            p.mana = Math.max(0, Math.min(p.maxMana, p.mana + Math.max(0, mana)));
+            p.maxHealth += health;
+            p.health = Math.max(1, Math.min(p.maxHealth, p.health + Math.max(0, health)));
+            p.gearBonus = now;
         }
 
         function updateDefense() {

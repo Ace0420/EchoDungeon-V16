@@ -249,8 +249,6 @@
                 let desc = `You bought and equipped ${itemToBuy.name}!`;
                 if (itemToBuy.defense) desc += ` Defense +${itemToBuy.defense}!`;
                 if (itemToBuy.mana) {
-                    game.player.maxMana += itemToBuy.mana;
-                    game.player.mana += itemToBuy.mana;
                     desc += ` Mana +${itemToBuy.mana}!`;
                 }
                 desc += ` Gold remaining: ${game.player.gold}.`;
@@ -262,8 +260,6 @@
                 let desc = `You bought and equipped ${itemToBuy.name}!`;
                 if (itemToBuy.attack) desc += ` Attack +${itemToBuy.attack}!`;
                 if (itemToBuy.mana) {
-                    game.player.maxMana += itemToBuy.mana;
-                    game.player.mana += itemToBuy.mana;
                     desc += ` Mana +${itemToBuy.mana}!`;
                 }
                 desc += ` Gold remaining: ${game.player.gold}.`;
@@ -274,13 +270,9 @@
                 let desc = `You bought and equipped ${itemToBuy.name}!`;
                 if (itemToBuy.defense) desc += ` Defense +${itemToBuy.defense}!`;
                 if (itemToBuy.mana) {
-                    game.player.maxMana += itemToBuy.mana;
-                    game.player.mana += itemToBuy.mana;
                     desc += ` Mana +${itemToBuy.mana}!`;
                 }
                 if (itemToBuy.health) {
-                    game.player.maxHealth += itemToBuy.health;
-                    game.player.health += itemToBuy.health;
                     desc += ` Health +${itemToBuy.health}!`;
                 }
                 desc += ` Gold remaining: ${game.player.gold}.`;
@@ -308,16 +300,13 @@
                     game.player.rightBracelet = itemToBuy.name;
                 }
                 
-                if (itemToBuy.mana) {
-                    game.player.maxMana += itemToBuy.mana;
-                    game.player.mana += itemToBuy.mana;
-                }
                 speak(`You bought and equipped ${itemToBuy.name} on your ${hand} wrist! Attack +${itemToBuy.attack}, Mana +${itemToBuy.mana}! Gold remaining: ${game.player.gold}.`);
             } else {
                 // Regular items to inventory
                 game.player.inventory.push(itemToBuy.name);
                 speak(`You bought ${itemToBuy.name} for ${itemToBuy.price} gold. Gold remaining: ${game.player.gold}.`);
             }
+            updateGearBonus();
         }
 
         // ============================================================
@@ -524,6 +513,7 @@
             } else {
                 speak('That item cannot be equipped.');
             }
+            updateGearBonus();
         }
 
         function equipAmulet(command) {
