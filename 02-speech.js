@@ -714,6 +714,8 @@
                 removeRing(cmd);
             } else if (cmd.includes('shrine') || cmd.includes('pray') || cmd.includes('blessing')) {
                 useShrine();
+            } else if (cmd.includes('drink water') || /\b(drink( from)?|use) (the )?(magical )?fountain\b/.test(cmd)) {
+                useFountain();
             } else if (cmd.includes('potion') || cmd.includes('use') || cmd.includes('drink') || cmd.includes('heal')) {            
                 processPotionCommand(cmd);
             } else if (cmd.includes('north') || cmd.includes('forward')) {
@@ -732,7 +734,7 @@
                 searchRoom();
             } else if (cmd.includes('open chest') || cmd.includes('chest') || cmd.includes('loot')) {
                 openChest();
-            } else if (cmd.includes('fountain') || cmd.includes('drink water')) {
+            } else if (cmd.includes('fountain')) {
                 useFountain();
             } else if (cmd.includes('stairs') || cmd.includes('go down') || cmd.includes('descend')) {
                 useStairs();
