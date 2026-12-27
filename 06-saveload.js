@@ -110,6 +110,11 @@
                 };
                 
                 const saveKey = `echoDungeon_char_${name.toLowerCase()}`;
+                const previous = localStorage.getItem(saveKey);
+                if (previous && JSON.parse(previous).player.name.toLowerCase() !== game.player.name.toLowerCase()) {
+                    speak('That save belongs to another hero. Nothing was overwritten.');
+                    return;
+                }
                 localStorage.setItem(saveKey, JSON.stringify(saveData));
                 
                 // Update character list
@@ -173,9 +178,13 @@
         function matchSavedHero(text) {
             const said = ' ' + plainName(text) + ' ';
             const heroes = savedHeroes();
+            // Prefer Rose Hill to a more recently saved Rose.
+            let best = null;
             for (const h of heroes) {
-                if (h.plain && said.indexOf(' ' + h.plain + ' ') !== -1) return h;
+                if (h.plain && said.indexOf(' ' + h.plain + ' ') !== -1 &&
+                    (!best || h.plain.length > best.plain.length)) best = h;
             }
+            if (best) return best;
             // Allow a near miss on a single word name, like "lisa" heard as "lissa".
             for (const h of heroes) {
                 if (h.plain && h.plain.indexOf(' ') === -1 && h.plain.length >= 4) {
