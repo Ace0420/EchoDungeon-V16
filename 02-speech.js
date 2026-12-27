@@ -498,7 +498,7 @@
                     loadGame(hero.name);
                 } else if (/\b(list|saves|who)\b/.test(cmd)) {
                     listSavedCharacters();
-                } else if (heroes.length === 1 && /\b(load|continue|resume|yes|play|back|old)\b/.test(cmd)) {
+                } else if (heroes.length === 1 && /^(load( game)?|continue|resume|yes|play|back|old)( please)?$/.test(plainName(cmd))) {
                     loadGame(heroes[0].name);
                 } else {
                     speakSequence([
@@ -682,7 +682,7 @@
             if (game.confirmDelete) {
                 const doomed = game.confirmDelete;
                 game.confirmDelete = null;
-                if (/\b(yes|yeah|yep|confirm|sure)\b/.test(cmd) && !/\b(no|not|nope)\b/.test(cmd)) {
+                if (/^(yes|yeah|yep|confirm|sure)(,? please)?[.!]*$/.test(cmd)) {
                     deleteHero(doomed);
                 } else {
                     speak(`${doomed} is safe. Nothing was erased.`);
@@ -693,10 +693,17 @@
             // Exploration commands
             // Listing and deleting come first, because both have "save" in them,
             // and a hero's name can hold another command, like Forrest and "rest".
+            const saveCommand = cmd.match(/^(?:please\s+)?(save|load)\b(?:\s+game\b)?/);
             if (/\bdelete\b/.test(cmd)) {
-                deleteSave(cmd.replace(/\b(delete|saved?|saves|hero|character|game|my|the)\b/g, ' ').replace(/\s+/g, ' ').trim());
+                // Keep words like "the" inside the hero's name.
+                const target = cmd.replace(/^.*?\bdelete\b/, '').trim();
+                deleteSave(target.replace(/^((my|the) )?(saved?|saves|hero|character|game)\b/, '').trim());
             } else if (/\blist\b/.test(cmd) && /\bsave/.test(cmd)) {
                 listSavedCharacters();
+            } else if (saveCommand) {
+                const slot = cmd.slice(saveCommand[0].length).replace(/[.!?,;:]+$/, '').trim();
+                if (saveCommand[1] === 'load') loadGame(slot);
+                else saveGame(slot && slot !== 'please' ? slot : null);
             } else if (game.initialized && isSellCommand(cmd)) {
                 // checked first so 'sell healing ring' or 'sell chest plate' can't drink a potion or open a chest
                 speak('Only a merchant buys loot. Find a merchant room, say merchant, then say sell junk.');
@@ -714,6 +721,10 @@
                 removeRing(cmd);
             } else if (cmd.includes('shrine') || cmd.includes('pray') || cmd.includes('blessing')) {
                 useShrine();
+            } else if (/^use (the )?stairs[.!?]*$/.test(cmd)) {
+                useStairs();
+            } else if (/^use (the )?lockpicks?[.!?]*$/.test(cmd)) {
+                useLockpicks();
             } else if (cmd.includes('drink water') || /\b(drink( from)?|use) (the )?(magical )?fountain\b/.test(cmd)) {
                 useFountain();
             } else if (cmd.includes('potion') || cmd.includes('use') || cmd.includes('drink') || cmd.includes('heal')) {            
@@ -750,10 +761,6 @@
                 equipItem(cmd);
             } else if (cmd.includes('read book') || cmd.includes('read') || cmd.includes('learn')) {
                 readBook(cmd);
-            } else if (cmd.includes('save')) {
-                saveGame(cmd.replace('save', '').replace('game', '').trim() || null);
-            } else if (cmd.includes('load')) {
-                loadGame(cmd.replace('load', '').replace('game', '').trim() || null);
             } else if (cmd.includes('help')) {
                 showHelp();
             } else if (cmd.includes('hint')) {
